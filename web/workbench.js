@@ -134,7 +134,17 @@ function mutate(input) {
         const next = Workbench.replaceRecord(panel(),row,changed);
         if (input.type === 'checkbox') undo = {row, previous};
         update(next,'Work saved.');
-        renderRows();
+        // Text changes fire on blur, before a tap reaches its next target.
+        // Replacing the whole table here would discard that tap and keyboard focus.
+        if (input.type === 'checkbox') {
+            renderRows();
+        } else {
+            input.value = next.records.find(item => item.id === row.id)?.[field] ?? '';
+            if (field === 'note' && ((get('filter').value === 'notes' && !input.value) ||
+                !Workbench.matchesRow(row, input.value, Workbench.searchTerm(get('query').value)))) {
+                renderRows();
+            }
+        }
     } catch (error) {
         status(error.message);
         input.focus();
