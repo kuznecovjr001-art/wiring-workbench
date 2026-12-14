@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Wiring Workbench</title>
+  <meta name="author" content="Ilya Mikhailovich Pakhmutov">
+  <title>Wiring Workbench | Electromontazh</title>
   <style>/* CSS */</style>
 </head>
 <body>
@@ -12,7 +13,7 @@
     <p id="table-name"></p>
   </header>
   <main>
-    <section class="toolbar" aria-label="Panel and files">
+    <section class="toolbar files" aria-label="Panel and files">
       <label>Panel <select id="panel" aria-label="Panel"></select></label>
       <form id="new-panel">
         <label>Panel number <input id="number" maxlength="48" required></label>
@@ -23,8 +24,8 @@
       <button id="export">Export measurements</button>
     </section>
     <p id="status" role="status"></p>
-    <section class="toolbar" aria-label="Search and progress">
-      <label>Find <input id="query" type="search" placeholder="Wire, contact, or note"></label>
+    <section class="toolbar filters" aria-label="Search and progress">
+      <label>Find <input id="query" type="search" placeholder="Wire, J1:1, or note"></label>
       <label>Show <select id="filter"><option value="all">All</option><option value="remaining">Remaining</option><option value="notes">Notes</option></select></label>
       <output id="progress"></output>
       <button id="undo" disabled>Undo mark</button>
@@ -38,13 +39,22 @@
       </form>
     </details>
     <div class="table-wrap">
-      <table>
+      <table aria-label="Wiring connections">
         <thead><tr><th>Conductor</th><th>From</th><th>To</th><th>Work</th><th>Measured length, m</th><th>Note</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
+    <p id="empty" hidden>No matching conductors. Check the contact or change the filter.</p>
     <button id="more" hidden>Show more</button>
   </main>
+  <footer>
+    <details>
+      <summary>Electromontazh · © 2026 Ilya Mikhailovich Pakhmutov · Apache License 2.0</summary>
+      <p>This browser tool works offline. The license covers the software, not the contents of any table you import.</p>
+      <pre id="project-notice"><!-- NOTICE --></pre>
+      <pre id="project-license"><!-- LICENSE --></pre>
+    </details>
+  </footer>
   <script type="application/json" id="dataset">/* DATA */</script>
   <script>/* APP */</script>
 </body>

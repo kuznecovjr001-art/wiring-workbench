@@ -77,7 +77,7 @@ final class CabinetLinks {
             String place=s(w,side+"_place").trim();
             // The boundary stays unambiguous when equipment codes and terminals contain separators.
             key=device.isEmpty() ? NONE : device.length()+":"+device+Wiring.upper(place);
-            label=device.isEmpty() ? "Without specified instrument" : device+(place.isEmpty()?"":" · "+place);
+            label=device.isEmpty() ? "No device specified" : device+(place.isEmpty()?"":" · "+place);
         }
     }
 
@@ -109,7 +109,7 @@ final class CabinetLinks {
             this.here=here;
             this.ends=ends;
             peer=ends==3 ? LOOP : there.key;
-            other=ends==3 ? "Inside one place" : NONE.equals(there.key) ? "No response" : "↔ "+there.label;
+            other=ends==3 ? "Same location" : NONE.equals(there.key) ? "No other endpoint" : "↔ "+there.label;
             total=Db.requiredAt(wire,ends);
             left=Db.remainingAt(wire,ends);
             note=!s(wire,"field_note").trim().isEmpty();
@@ -141,9 +141,9 @@ final class CabinetLinks {
         Map<String,String> labels=new LinkedHashMap<>();
         for (Link link:links) labels.putIfAbsent(link.here.key,link.here.label);
         if (!labels.containsKey(state.point)) state.point=state.peer="";
-        a.title(a.content,"Table linkages");
+        a.title(a.content,"Connections by device");
         if (state.point.isEmpty()) {
-            a.label(a.content,"Select the instrument, then the second end of the connection. Addresses are taken from the table. Check them on the document.");
+            a.label(a.content,"Choose a device, then the other end. Verify the listed addresses against the source drawing.");
         } else {
             a.btn(a.content,state.peer.isEmpty() ? "‹ All equipment" : "‹ Connections "+labels.get(state.point),()->state.back(a),false);
             if (state.peer.isEmpty()) a.caption(a.content,labels.get(state.point));
@@ -155,16 +155,16 @@ final class CabinetLinks {
         a.space(a.content,8);
         LinearLayout rows=a.col();
         Runnable update=()->fill(a,state,links,rows);
-        a.content.addView(WiresScreen.searchField(a,"Instrument, conductor, contact or comment",state.query,
+        a.content.addView(WiresScreen.searchField(a,"Device, wire, pin or comment",state.query,
                 q->{state.query=q; state.limit=PAGE;},update),a.lp());
         a.space(a.content,6);
         a.content.addView(a.chips(FILTERS,state.filter,k->{state.filter=k;state.limit=PAGE;a.render();}));
         if (state.point.isEmpty()) {
-            Button placement=a.button("Accommodation",()->{state.placement=true;a.render();},false);
-            placement.setContentDescription("Position · Conditional diagram");
+            Button placement=a.button("2D layout",()->{state.placement=true;a.render();},false);
+            placement.setContentDescription("Show device locations on the schematic layout");
             boolean stack=a.bodyWidth()<365*a.getResources().getConfiguration().fontScale;
             LinearLayout top=stack ? a.col() : a.row();
-            top.addView(a.text("Position of the instruments on the conditional scheme",13,SUB,false),stack ? a.lp() : a.weight());
+            top.addView(a.text("Device locations on the schematic layout",13,SUB,false),stack ? a.lp() : a.weight());
             if (stack) top.addView(placement,a.lp()); else top.addView(placement);
             a.space(a.content,6);
             a.content.addView(top,a.lp());
@@ -201,12 +201,12 @@ final class CabinetLinks {
         items.sort((x,y)->Wiring.natCompare(x.label,y.label));
         int count=devices || pairs ? items.size() : contacts.size();
         if (count==0) {
-            a.label(rows,"No strings on this filter.");
+            a.label(rows,"No rows match these filters.");
             if (!query.isEmpty() || !"all".equals(s.filter))
-                a.btn(rows,"Disable Search and Filter",()->{s.query="";s.filter="all";a.render();},false);
+                a.btn(rows,"Clear search and filters",()->{s.query="";s.filter="all";a.render();},false);
             return;
         }
-        a.caption(rows,(devices ? "Apparatus and locations" : pairs ? "Connections" : "Table lines")+" · "+count);
+        a.caption(rows,(devices ? "Devices and locations" : pairs ? "Connections" : "Table rows")+" · "+count);
         int columns=Math.max(1,Math.min(3,(int)((a.bodyWidth()-40)/((devices||pairs?304:405)*a.getResources().getConfiguration().fontScale))));
         if (a.landscapeTabs()) columns=1;
         LinearLayout line=null;
@@ -229,7 +229,7 @@ final class CabinetLinks {
                 ContentValues w=link.wire;
                 String designation=WiresScreen.designation(w);
                 String route="A   "+WiresScreen.endText(w,true)+"\nB   "+WiresScreen.endText(w,false);
-                String status=link.left>0?"Staying here · "+link.left:link.total>0?"It's all marked.":"Check against the source";
+                String status=link.left>0?"Remaining here · "+link.left:link.total>0?"All marked":"Check against the source";
                 if (link.ends==4) route=FieldRecords.sourceLabel(w)+"\n"+route;
                 if (link.note) status+="\nNote · "+Db.s(w,"field_note");
                 if (!"ok".equals(Db.s(w,"verify")) && link.total>0) status+="\nCheck against the source";
@@ -241,7 +241,7 @@ final class CabinetLinks {
             lp.setMargins(a.dp(3),a.dp(4),a.dp(3),a.dp(4));
             line.addView(button,lp);
         }
-        if (count>s.limit) a.btn(rows,"Show another "+Math.min(PAGE,count-s.limit),()->{s.limit+=PAGE;fill(a,s,links,rows);},false);
+        if (count>s.limit) a.btn(rows,"Show more · "+Math.min(PAGE,count-s.limit),()->{s.limit+=PAGE;fill(a,s,links,rows);},false);
     }
 
     static void openEnd(MainActivity a,ContentValues wire,boolean from) {
@@ -273,8 +273,8 @@ final class CabinetLinks {
             ends.put(Db.id(link.wire),link.ends);
         }
         if (point==null) {
-            a.label(a.content,"No location found in the open table. Select the instrument again.");
-            a.btn(a.content,"To the linkage scheme",()->a.openTab("map"),false);
+            a.label(a.content,"This location is not in the current table. Select the device again.");
+            a.btn(a.content,"Back to connections",()->a.openTab("map"),false);
             return;
         }
         a.title(a.content,point.label);

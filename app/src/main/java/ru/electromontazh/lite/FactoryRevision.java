@@ -18,15 +18,18 @@ final class FactoryRevision {
         return !key.startsWith("W|") && rowKey(key) ? "W|"+key : key;
     }
     static boolean hasLengthUnit(String sourceRef) {
-        return !sourceRef.contains("\nЕдиница длины в ТЭ не указана.");
+        return !sourceRef.contains("\nЕдиница длины в ТЭ не указана.")
+                && !sourceRef.contains("\nLength unit not specified.")
+                && !sourceRef.contains("\nLength unit not specified in the source table.");
     }
     /** Render a previously generated default name using the current catalog spelling. */
     static void displayName(ContentValues cabinet) {
         String code = Db.s(cabinet,"type_code");
         if (!code.startsWith("FACTORY-")) return;
         String number = code.substring("FACTORY-".length());
-        if (Db.s(cabinet,"name").equals("Шкаф типа " + number))
-            cabinet.put("name","Шкаф тип " + number);
+        String name = Db.s(cabinet,"name");
+        if (name.equals("Шкаф типа " + number) || name.equals("Шкаф тип " + number))
+            cabinet.put("name","Cabinet type " + number);
     }
     static ImportModel.Parsed parse(String data) {
         List<List<String>> lines = Csv.parse(data);

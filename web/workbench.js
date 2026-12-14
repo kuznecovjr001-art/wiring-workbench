@@ -3,6 +3,7 @@
 const get = id => document.getElementById(id);
 const {title, revision, rows} = JSON.parse(get('dataset').textContent);
 const key = 'wiring-workbench:' + revision;
+const columns = [...document.querySelectorAll('thead th')].map(th => th.textContent);
 const locations = [...new Set(rows.flatMap(row => [row.from_place, row.to_place]).filter(Boolean))].sort();
 const rowById = new Map(rows.map(row => [row.id, row]));
 const status = message => { get('status').textContent = message; };
@@ -75,18 +76,20 @@ function showRow(row, record) {
         const input = document.createElement('input');
         input.type = 'checkbox';
         input.dataset.field = operation;
+        input.setAttribute('aria-label', operation + ' · ' + (row.core || row.cable));
         input.checked = record.marks.includes(operation);
         label.append(input, operation);
         marks.append(label);
     }
     rowControl(tr.insertCell(), 'Measured length for ' + (row.core || row.cable), 'length', record.length, 32);
     rowControl(tr.insertCell(), 'Note for ' + (row.core || row.cable), 'note', record.note, 4096);
+    [...tr.cells].forEach((cell, index) => { cell.dataset.label = columns[index]; });
     return tr;
 }
 function renderRows() {
     const records = new Map(panel().records.map(record => [record.id, record]));
     const filter = get('filter').value;
-    const search = get('query').value.toLocaleLowerCase().trim();
+    const search = Workbench.searchTerm(get('query').value);
     let done = 0;
     let total = 0;
     let shown = 0;
@@ -98,13 +101,13 @@ function renderRows() {
         done += record.marks.length;
         total += Workbench.operations(row).length;
         if (filter === 'notes' && !record.note || filter === 'remaining' && remaining === 0) continue;
-        if (search && ![row.core, row.cable, address(row, 'from'), address(row, 'to'), row.harness,
-                        row.from_place, row.to_place, record.note].join(' ').toLocaleLowerCase().includes(search)) continue;
+        if (!Workbench.matchesRow(row, record.note, search)) continue;
         matched++;
         if (shown++ < limit) fragment.append(showRow(row,record));
     }
     get('rows').replaceChildren(fragment);
-    get('progress').textContent = done + ' of ' + total + ' operations complete · ' + matched + ' rows';
+    get('progress').textContent = Workbench.progressText(done, total, matched);
+    get('empty').hidden = matched !== 0;
     get('more').hidden = matched <= limit;
     get('undo').disabled = !undo;
 }

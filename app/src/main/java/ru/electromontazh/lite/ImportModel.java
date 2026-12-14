@@ -89,13 +89,13 @@ final class ImportModel {
 
     static final Map<String, String> LABELS = new HashMap<>();
     static {
-        String[][] l = {{"name", "name"}, {"part_type", "type"}, {"unit", "unit"}, {"required", "number"}, {"note", "note"},
-                {"harness", "burns"}, {"cable", "cable"}, {"core", "conductor"}, {"from_place", "start place"}, {"from_point", "position"},
-                {"from_pin", "conclusion of beginning"}, {"termin_a", "start"}, {"to_place", "end location"}, {"to_point", "end position"},
-                {"to_pin", "end Conclusion"}, {"termin_b", "end"}, {"cable_mark", "make"}, {"section", "section"},
-                {"length", "length"}, {"article", "articule"}, {"kind", "type of transaction"}, {"verify", "verification status"},
-                {"no", "№ (c) The right to be heard"}, {"designation", "symbol"}, {"qty", "number"}, {"serial_mode", "factory number"},
-                {"positions", "position in the table of compounds"}, {"source_ref", "source"}};
+        String[][] l = {{"name", "name"}, {"part_type", "type"}, {"unit", "unit"}, {"required", "required quantity"}, {"note", "note"},
+                {"harness", "harness"}, {"cable", "cable"}, {"core", "conductor"}, {"from_place", "end A location"}, {"from_point", "end A device"},
+                {"from_pin", "end A contact"}, {"termin_a", "end A termination"}, {"to_place", "end B location"}, {"to_point", "end B device"},
+                {"to_pin", "end B contact"}, {"termin_b", "end B termination"}, {"cable_mark", "cable type"}, {"section", "cross-section"},
+                {"length", "length"}, {"article", "part number"}, {"kind", "conductor type"}, {"verify", "verification status"},
+                {"no", "item number"}, {"designation", "designation"}, {"qty", "quantity"}, {"serial_mode", "serial number required"},
+                {"positions", "positions in wiring table"}, {"source_ref", "source"}};
         for (String[] p : l) LABELS.put(p[0], p[1]);
     }
 
@@ -160,9 +160,9 @@ final class ImportModel {
     }
 
     static String verifyLabel(String v) {
-        if (V_OK.equals(v)) return "cross-check";
+        if (V_OK.equals(v)) return "verified";
         if (V_NOSRC.equals(v)) return "no source";
-        return ":: requires verification";
+        return "needs verification";
     }
 
     static Boolean parseBool(String raw) {
@@ -179,8 +179,8 @@ final class ImportModel {
         if (s.isEmpty() || s.equals("-") || s.equals("—")) return "";
         s = s.replace(',', '.');
         double d;
-        try { d = Double.parseDouble(s); } catch (NumberFormatException e) { throw new IllegalArgumentException(what + " is not a number: “" + raw + "»"); }
-        if (!Double.isFinite(d) || d < 0) throw new IllegalArgumentException(what + " must be non-negative and finite: “" + raw + "»");
+        try { d = Double.parseDouble(s); } catch (NumberFormatException e) { throw new IllegalArgumentException(what + " is not a number: “" + raw + "”"); }
+        if (!Double.isFinite(d) || d < 0) throw new IllegalArgumentException(what + " must be non-negative and finite: “" + raw + "”");
         return fmt(d);
     }
 
@@ -201,7 +201,7 @@ final class ImportModel {
             String h = normHeader(header.get(i));
             String field = recognized.get(h);
             if (field != null && !seen.add(field))
-                out.error("Duplicate column “" + header.get(i).trim() + "». Leave one value for each field.");
+                out.error("Duplicate column “" + header.get(i).trim() + "”. Keep only one column per field.");
             if (!h.isEmpty() && !byHeader.containsKey(h)) byHeader.put(h, i);
         }
         Map<String, Integer> result = new HashMap<>();
@@ -214,7 +214,7 @@ final class ImportModel {
         }
         for (int i = 0; i < header.size(); i++) {
             if (!used.contains(i) && !header.get(i).trim().isEmpty() && !TypePackage.STAGE_COLUMNS.contains(header.get(i).trim()))
-                out.warn("Column «" + header.get(i).trim() + "» not used by the annex");
+                out.warn("Column «" + header.get(i).trim() + "» is not used by the app");
         }
         return result;
     }
@@ -241,7 +241,7 @@ final class ImportModel {
     private static List<List<String>> table(String text, Parsed out) {
         List<List<String>> rows;
         try { rows = Csv.parse(text); } catch (IllegalArgumentException e) { out.error(e.getMessage()); return null; }
-        if (rows.size() < 2) { out.error("No data lines: Need a title and at least one line"); return null; }
+        if (rows.size() < 2) { out.error("The file must contain a header and at least one data row."); return null; }
         return rows;
     }
 
@@ -255,7 +255,7 @@ final class ImportModel {
             seen.put(base, n);
             r.key = n == 1 ? base : base + "#" + n;
             if (!assigned.add(r.key))
-                out.error("Line " + r.line + ": key " + r.key + " check the lines and the keys.");
+                out.error("Line " + r.line + ": duplicate key " + r.key + ". Check the source rows and their identifiers.");
             List<Integer> l = lines.get(base);
             if (l == null) lines.put(base, l = new ArrayList<>());
             l.add(r.line);
@@ -263,7 +263,7 @@ final class ImportModel {
         for (Map.Entry<String, List<Integer>> e : lines.entrySet()) {
             if (e.getValue().size() > 1)
                 out.warn("Repeated " + what + " " + e.getKey().substring(prefix.length()).replace('|', ' ').trim()
-                        + " (line " + join(e.getValue()) + ") — recorded as individual records");
+                        + " (lines " + join(e.getValue()) + ") — treated as separate records");
         }
     }
 
@@ -288,15 +288,15 @@ final class ImportModel {
             try {
                 String assembly = cell(line, cols, "assembly");
                 if (assembly.isEmpty()) assembly = defaultAssembly == null ? "" : defaultAssembly.trim();
-                if (assembly.isEmpty()) throw new IllegalArgumentException("no knot (0.9mbly) is specified - fill in column or open knot before importing");
+                if (assembly.isEmpty()) throw new IllegalArgumentException("Missing assembly. Fill in the assembly column or open an assembly first.");
                 String name = cell(line, cols, "name");
                 if (name.isEmpty()) throw new IllegalArgumentException("empty name");
-                String qty = decimal(cell(line, cols, "required"), "number");
-                if (qty.isEmpty()) throw new IllegalArgumentException("no quantity specified - no value to be given without source");
+                String qty = decimal(cell(line, cols, "required"), "Required quantity");
+                if (qty.isEmpty()) throw new IllegalArgumentException("Missing required quantity. Check the source document.");
                 String verify = parseVerify(cell(line, cols, "verify"));
                 if (verify == null) throw new IllegalArgumentException("Verification must be ok, check or nosrc.");
                 Boolean pass = parseBool(cell(line, cols, "passport"));
-                if (!cell(line, cols, "passport").isEmpty() && pass == null) throw new IllegalArgumentException("the test shall be 1/0 or yes/no");
+                if (!cell(line, cols, "passport").isEmpty() && pass == null) throw new IllegalArgumentException("Use 1/0 or yes/no for the passport field.");
                 String unit = cell(line, cols, "unit");
                 r.f.put("assembly", assembly);
                 r.f.put("parent", cell(line, cols, "parent"));
@@ -348,7 +348,7 @@ final class ImportModel {
             List<String> line = rows.get(i);
             if (onlyField(line, cols, "harness")) { harness = cell(line, cols, "harness"); continue; }
             if (line.size() != rows.get(0).size()) {
-                out.error("Line " + (i + 1) + ": number of fields " + line.size() + ", in the title " + rows.get(0).size() + ". Check the dividers.");
+                out.error("Line " + (i + 1) + ": found " + line.size() + " fields, but the header has " + rows.get(0).size() + ". Check the separators.");
                 continue;
             }
             Row r = new Row(i + 1);
@@ -364,11 +364,11 @@ final class ImportModel {
                 if (core.isEmpty() && cable.isEmpty() && !sameCore) throw new IllegalArgumentException("no cable or conductor specified");
                 String from = cell(line, cols, "from_point"), to = cell(line, cols, "to_point");
                 String rawKind = cell(line, cols, "kind");
-                if (Wiring.parseKind(rawKind) == null) throw new IllegalArgumentException("the type must be)");
+                if (Wiring.parseKind(rawKind) == null) throw new IllegalArgumentException("Unknown kind. Use normal, screen, reserve, open or pe.");
                 String kind = Wiring.detectKind(rawKind, core, from, to);
                 if (!Wiring.needsSleeve(kind) && !Wiring.isRealPoint(from) && !Wiring.isRealPoint(to)
                         && !(sameCore && from.equals(prior.get("from_point")) && to.equals(prior.get("to_point"))))
-                    throw new IllegalArgumentException("no beginning or end of connection specified");
+                    throw new IllegalArgumentException("Specify at least one endpoint for this connection.");
                 String verify = parseVerify(cell(line, cols, "verify"));
                 if (verify == null) throw new IllegalArgumentException("Verification must be ok, check or nosrc.");
                 String h = cell(line, cols, "harness");
@@ -395,8 +395,8 @@ final class ImportModel {
                 r.f.put("verify", verify);
                 r.f.put("source_ref", cell(line, cols, "source_ref"));
                 if(excelBaseline || key.startsWith("W|REV1|EXCEL|")) {
-                    if(!key.matches("W\\|REV1\\|EXCEL\\|[^|]+\\|[0-9]+"))throw new IllegalArgumentException("no stable line identifier.");
-                    if(!excelKeys.add(key))throw new IllegalArgumentException("repeat line identifier");
+                    if(!key.matches("W\\|REV1\\|EXCEL\\|[^|]+\\|[0-9]+"))throw new IllegalArgumentException("Missing or invalid source row identifier.");
+                    if(!excelKeys.add(key))throw new IllegalArgumentException("Duplicate source row identifier.");
                     r.key=key.substring(2);
                 } else if (!key.isEmpty()) {
                     // a package names each row's key: it stays when the cable or the core of the row is corrected
@@ -413,7 +413,7 @@ final class ImportModel {
         }
         for (Map.Entry<String, List<Integer>> e : pins.entrySet())
             if (e.getValue().size() > 1)
-                out.warn("Contact " + e.getKey() + " meets in " + e.getValue().size() + " rows (" + join(e.getValue()) + ") — check that this is a permissible multi-conductor connection");
+                out.warn("Contact " + e.getKey() + " appears in " + e.getValue().size() + " rows (" + join(e.getValue()) + ") — check that this is a permissible multi-conductor connection");
         assignKeys(out, "W|", "symbol");
         return out;
     }
@@ -443,14 +443,14 @@ final class ImportModel {
             Row r = new Row(i + 1);
             try {
                 String des = cell(line, cols, "designation"), name = cell(line, cols, "name");
-                if (des.isEmpty() && name.isEmpty()) throw new IllegalArgumentException("no symbol or name");
+                if (des.isEmpty() && name.isEmpty()) throw new IllegalArgumentException("Provide a designation or name.");
                 List<String> positions = Wiring.splitPositions(cell(line, cols, "positions"));
-                String qty = decimal(cell(line, cols, "qty"), "number");
+                String qty = decimal(cell(line, cols, "qty"), "Quantity");
                 if (qty.isEmpty() && !positions.isEmpty()) qty = String.valueOf(positions.size());
                 if (qty.isEmpty()) throw new IllegalArgumentException("no quantity specified");
                 double q = Double.parseDouble(qty);
                 if (!positions.isEmpty() && q != positions.size())
-                    out.warn("Line " + (i + 1) + ": positions " + positions.size() + " (" + join(positions) + "), a Number " + qty + " — check the document");
+                    out.warn("Line " + (i + 1) + ": positions " + positions.size() + " (" + join(positions) + "), quantity " + qty + ". Check the source document.");
                 for (String pos : positions) {
                     List<Integer> l = usedPositions.get(pos);
                     if (l == null) usedPositions.put(pos, l = new ArrayList<>());
@@ -458,7 +458,7 @@ final class ImportModel {
                 }
                 String rawSerial = cell(line, cols, "serial_mode");
                 Boolean serial = parseBool(rawSerial);
-                if (!rawSerial.isEmpty() && serial == null) throw new IllegalArgumentException("the number shall be 1/0 or yes/no (number provided or not))");
+                if (!rawSerial.isEmpty() && serial == null) throw new IllegalArgumentException("Use 1/0 or yes/no to specify whether a serial number is required.");
                 String verify = parseVerify(cell(line, cols, "verify"));
                 if (verify == null) throw new IllegalArgumentException("Verification must be ok, check or nosrc.");
                 String unit = cell(line, cols, "unit");
@@ -478,7 +478,7 @@ final class ImportModel {
             }
         }
         for (Map.Entry<String, List<Integer>> e : usedPositions.entrySet())
-            if (e.getValue().size() > 1) out.warn("Position " + e.getKey() + " specified in several passport entries (lines) " + join(e.getValue()) + ")");
+            if (e.getValue().size() > 1) out.warn("Position " + e.getKey() + " appears in multiple passport entries (lines " + join(e.getValue()) + ")");
         assignKeys(out, "S|", "passport position");
         return out;
     }
@@ -540,7 +540,7 @@ final class ImportModel {
             r.changed.clear();
             if (ambiguous.contains(r.key)) {
                 inFile.add(r.key.substring(2));
-                conflict(plan,r,"two cabinet records with one line address");
+                conflict(plan,r,"two cabinet records share the same source row");
                 continue;
             }
             Map<String, String> old = existing.get(r.key);
@@ -549,9 +549,9 @@ final class ImportModel {
             if (r.changed.isEmpty()) { plan.unchanged.add(r); continue; }
             if (wires && positionalWire(r.key)) {
                 String was = conductor(old), now = conductor(parsed, r, old);
-                if (!was.equals(now)) { conflict(plan, r, "line 10 now describes another guide: «" + was + "» → «" + now + "» (lines inserted or moved)"); continue; }
+                if (!was.equals(now)) { conflict(plan, r, "this row now identifies a different conductor: «" + was + "» → «" + now + "» (lines inserted or moved)"); continue; }
                 if (keysOf.get(now).size() > 1 && (intersects(r.changed, END_A) || intersects(r.changed, END_B))) {
-                    conflict(plan, r, "conductor «" + now + "» repeats in the file, and its ends have changed - the string cannot be clearly compared"); continue;
+                    conflict(plan, r, "conductor «" + now + "» appears more than once and its endpoints changed; the row cannot be matched reliably"); continue;
                 }
             }
             plan.changed.add(r);
@@ -568,7 +568,7 @@ final class ImportModel {
                     if (intersects(r.changed, END_B)) b.append(" (end mark to be removed)");
                     b.append(new SleeveTransfer(old,k->r.changed.contains(k)?r.get(k):old.get(k)).notice());
                 }
-                if (SOURCE_ONLY.equals(r.changed)) b.append(" (only origin: marks and reconciliations retained)");
+                if (SOURCE_ONLY.equals(r.changed)) b.append(" (source reference only; marks and checks retained)");
                 plan.notes.add(b.toString());
             }
         }
@@ -583,7 +583,7 @@ final class ImportModel {
                 Row r = it.next();
                 if (!positionalWire(r.key) || !moved.contains(conductor(r.f))) continue;
                 it.remove();
-                conflict(plan, r, "conductor «" + conductor(r.f) + "» already available in the annex under another line, unre-enclosed");
+                conflict(plan, r, "conductor «" + conductor(r.f) + "» already exists under a different row identifier and will not be added again");
             }
         }
         for (String k : existing.keySet()) if (!inFile.contains(k)) plan.missing.add(k.substring(2).replace('|', ' ').trim());
@@ -593,7 +593,7 @@ final class ImportModel {
     private static void conflict(Plan plan, Row r, String why) {
         plan.conflicts.add(r);
         if (plan.notes.size() < MAX_MESSAGES)
-            plan.notes.add("File Line " + r.line + " (" + r.key.substring(2).replace('|', ' ').trim() + "): " + why + ". Not automatically applied - check with document.");
+            plan.notes.add("Line " + r.line + " (" + r.key.substring(2).replace('|', ' ').trim() + "): " + why + ". Skipped. Check the source document.");
     }
 
     static boolean intersects(Set<String> a, Set<String> b) {

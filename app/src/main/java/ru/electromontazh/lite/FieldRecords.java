@@ -280,7 +280,7 @@ final class FieldRecords {
 
     static String csv(Db db,ContentValues current,java.util.List<ContentValues> wires,Map<String,String> pointNotes) {
         String serial=Db.s(current,"serial");
-        String name=safeCell(Db.s(current,"name")+(serial.isEmpty()?"":" № "+serial));
+        String name=safeCell(Db.s(current,"name")+(serial.isEmpty()?"":" #"+serial));
         StringBuilder report=new StringBuilder("\uFEFF").append(Csv.row("Cabinet","Location","Conductor","From","To",
                 "Table length","Table length unit","Measured length, m","Note","Source","Row key","Reference length, m"));
         for (ContentValues wire:wires) {
@@ -288,7 +288,7 @@ final class FieldRecords {
             if (measure.isEmpty() && note.isEmpty()) continue;
             String length=Db.s(wire,wire.containsKey("raw_length")?"raw_length":"length");
             String source=Db.s(wire,"source_ref");
-            String unit=length.matches("[0-9]+(?:[.,][0-9]+)?") && !source.contains("\nЕдиница длины в ТЭ не указана.")?"м":"";
+            String unit=length.matches("[0-9]+(?:[.,][0-9]+)?") && FactoryRevision.hasLengthUnit(source)?"m":"";
             report.append(Csv.row(name,"",safeCell(WiresScreen.designation(wire)),safeCell(WiresScreen.endText(wire,true)),
                     safeCell(WiresScreen.endText(wire,false)),safeCell(length),unit,safeCell(measure),safeCell(note),
                     safeCell(source),safeCell(Db.s(wire,"source_key")),safeCell(db.previousLength(current,wire))));

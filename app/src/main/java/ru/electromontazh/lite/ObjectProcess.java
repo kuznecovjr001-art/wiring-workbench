@@ -24,14 +24,14 @@ final class ObjectProcess {
         Step(String op, String text, String source) { this.op = op; this.text = text; this.source = source; }
     }
 
-    static final String SRC_KD = "Control cabinet: Table of connections and composition ( out of cipher (www)";
-    static final String SRC_STRIP = "GOST ≤23587-96 (departure of installation wires) - not in R01 register, applicability to VS to specify from the tech";
-    static final String SRC_CRIMP = "Документация изготовителя наконечника / контакта; IPC/WHMA-A-620 — нет в реестре R01, класс уточнить у технолога";
-    static final String SRC_CONTACT = "Documentation of the machine or clemency manufacturer";
+    static final String SRC_KD = "Cabinet connection table and parts list";
+    static final String SRC_STRIP = "Approved work instructions and the terminal manufacturer’s specifications";
+    static final String SRC_CRIMP = "Terminal or contact manufacturer’s instructions; confirm the applicable acceptance criteria with the responsible engineer";
+    static final String SRC_CONTACT = "Device or terminal manufacturer’s instructions";
     // audit 21.10: IEC 60204-1 (machines) and ГОСТ Р 50571 (buildings) do not apply to a rolling-stock cabinet; PE per the КД
-    static final String SRC_PE = "CD/T-Check cabinet (table of connections); PE -)";
-    static final String SRC_HARNESS = "GOST mil.87-96 (strength of harnesses); GOST 2.414-75 (candle drawings))";
-    static final String SRC_MARK = "GOST 2.709-89; GOST 2.710-81; cabinet marking scheme";
+    static final String SRC_PE = "Approved protective earth drawing and connection table";
+    static final String SRC_HARNESS = "Approved harness drawings and assembly instructions";
+    static final String SRC_MARK = "Approved cabinet marking plan";
 
     /** One end of a wire on this object. */
     private static final class End { final ContentValues w; final boolean a; End(ContentValues w, boolean a) { this.w = w; this.a = a; } }
@@ -75,21 +75,21 @@ final class ObjectProcess {
             List<String> tr = RouteScreen.strings(op, "transitions");
             for (int i = 0; i < tr.size(); i++) t.append(i == 0 ? "" : "\n").append(i + 1).append(". ").append(tr.get(i));
             line(t, "Equipment", RouteScreen.strings(op, "equipment"));
-            line(t, "Authentication", RouteScreen.strings(op, "tooling"));
-            line(t, "Instrument", RouteScreen.strings(op, "tools"));
-            line(t, op.optBoolean("otk") ? "Control (OTC point))" : "Monitoring", RouteScreen.strings(op, "control"));
+            line(t, "Tooling", RouteScreen.strings(op, "tooling"));
+            line(t, "Tools", RouteScreen.strings(op, "tools"));
+            line(t, op.optBoolean("otk") ? "Quality checkpoint" : "Inspection", RouteScreen.strings(op, "control"));
             s.add(new Step(op.optString("no") + " " + op.optString("title"), t.toString(), op.optString("source")));
         }
         int typed = s.size();
         List<ContentValues> parts = db.partsForObject(cabinet, code);
         List<End> ends = ends(db, cabinet, code);
         if (parts.isEmpty() && ends.isEmpty()) return typed > 0 && db.findNode(cabinet, code) >= 0 ? s : new ArrayList<>();
-        if (!parts.isEmpty()) s.add(new Step("Training", "Check the complete composition: entries " + parts.size() + ". The label is checked against product labels.", SRC_KD));
+        if (!parts.isEmpty()) s.add(new Step("Parts check", "Parts list entries: " + parts.size() + ". Compare each item with the product label.", SRC_KD));
         Map<String, Integer> sections = new TreeMap<>(Wiring::natCompare), terms = new TreeMap<>(Wiring::natCompare), harness = new TreeMap<>(Wiring::natCompare);
         int screens = 0, pe = 0, spare = 0, check = 0;
         for (End e : ends) {
             String kind = Db.s(e.w, "kind");
-            add(sections, Db.s(e.w, "section").replace('.', ','));
+            add(sections, Db.s(e.w, "section").replace(',', '.'));
             add(terms, Db.s(e.w, e.a ? "termin_a" : "termin_b"));
             if (!Db.s(e.w, "harness").isEmpty()) add(harness, Db.s(e.w, "harness"));
             if (Wiring.SCREEN.equals(kind)) screens++;
@@ -98,18 +98,18 @@ final class ObjectProcess {
             if ("check".equals(Db.s(e.w, "verify"))) check++;
         }
         if (!ends.isEmpty()) {
-            s.add(new Step("Labeling", "Marker sleeves: " + ends.size() + ", the following shall be indicated in the table of connections.", SRC_MARK));
-            s.add(new Step("Wiring", "Ends at site: " + ends.size() + ". By Section: " + count(sections, "end.", "no section specified") + " mm2. Pickup length, based on the documentation of the tip or contact manufacturer.", SRC_STRIP));
-            s.add(new Step("End", count(terms, "pcs", "no reference in table - specify in CD") + ". Instrument and matrix - from manufacturer's documentation, under wire section.", SRC_CRIMP));
-            if (screens > 0) s.add(new Step("Scene", "The Scattered Ends: " + screens + ". Check only to the point from the table of connections; leave no free wire.", SRC_STRIP));
-            if (pe > 0) s.add(new Step("Protection guides", "Ends of PE: " + pe + ". Chain without break, each line check both ends. Color and identification of conductor on CD (specify with the tech)).", SRC_PE));
-            if (!harness.isEmpty()) s.add(new Step("Fitting the harness", "Tenders: " + count(harness, "end.", "") + ". Fitting and fastening — by the drawing of the harness.", SRC_HARNESS));
-            s.add(new Step("Connect", "Connect " + ends.size() + " end of the table of connections, one wire (sub-wire-by-wire connection), each end to mark.", SRC_KD));
-            s.add(new Step("Fixing", "Check the lock of each end; the time of pull-down of screw clamps, as documented by the manufacturer.", SRC_CONTACT));
-            if (spare > 0) s.add(new Step("Reserve and open ends", "Ends: " + spare + ". The label tube is mandatory. The marker sleeves does not isolate: the method is to specify the CD-based technology.", SRC_KD));
-            s.add(new Step("Monitoring", "Visually check the marking, stowage and no damage to the insulation: " + ends.size() + " — method, instrument and standards for CD/TU (specify from the tech).", SRC_KD));
+            s.add(new Step("Labeling", "Listed wire ends: " + ends.size() + ". Check their marking against the connection table.", SRC_MARK));
+            s.add(new Step("Wire preparation", "Wire ends at this location: " + ends.size() + ". Ends by cross-section (mm²): " + count(sections, "ends", "unspecified") + ". Use the manufacturer’s specified strip length.", SRC_STRIP));
+            s.add(new Step("Terminations", count(terms, "ends", "unspecified in table") + ". Confirm the tool and die for each cross-section in the manufacturer’s instructions.", SRC_CRIMP));
+            if (screens > 0) s.add(new Step("Shields", "Shield ends: " + screens + ". Check each against the connection table. Never infer a termination from the model.", SRC_STRIP));
+            if (pe > 0) s.add(new Step("Protective earth", "PE ends: " + pe + ". Verify both ends and the required identification against the approved drawings.", SRC_PE));
+            if (!harness.isEmpty()) s.add(new Step("Harness routing", "Ends by harness: " + count(harness, "ends", "") + ". Check routing and fastening against the harness drawing.", SRC_HARNESS));
+            s.add(new Step("Connections", "Listed ends: " + ends.size() + ". Check each end against the table and record its status separately.", SRC_KD));
+            s.add(new Step("Retention", "Check retention at each end. Use the manufacturer’s specified torque for screw terminals.", SRC_CONTACT));
+            if (spare > 0) s.add(new Step("Spare and open ends", "Listed ends: " + spare + ". A marker sleeve is not insulation. Check the approved end-finishing procedure.", SRC_KD));
+            s.add(new Step("Inspection", "Wire ends to check: " + ends.size() + ". Inspect marking, routing and insulation using the approved criteria.", SRC_KD));
         }
-        if (check > 0) s.add(new Step("Warning", "Line requiring CD verification: " + check + ". Post-Cricket Installation».", SRC_KD));
+        if (check > 0) s.add(new Step("Source review", "Ends flagged for source review: " + check + ". Resolve any discrepancies before relying on these rows.", SRC_KD));
         return s;
     }
 
@@ -120,10 +120,10 @@ final class ObjectProcess {
         List<Step> steps = build(a, a.db, a.cabinet, code);
         if (steps.isEmpty()) return;
         LinearLayout c = a.card(a.content);
-        c.addView(a.text("Technology process · " + code, 15, INK, true));
+        c.addView(a.text("Work instructions · " + code, 15, INK, true));
         org.json.JSONObject type = TpScreen.typeMap(a, code);
-        a.label(c, (type == null ? "" : "Operational map: " + type.optString("title") + " (ECU, Draft — Not approved by the tech). ")
-                + "The following are the transitions calculated by the composition and table of the compounds of this object.");
+        a.label(c, (type == null ? "" : "Process sheet: " + type.optString("title") + " (draft, not approved for production). ")
+                + "This checklist summarizes the parts and connections recorded here. It does not replace approved instructions.");
         int i = 1;
         for (Step st : steps) {
             c.addView(a.text(i++ + ". " + st.op, 14, INK, true));

@@ -129,7 +129,7 @@ final class TypeStore {
             return null;
         } catch (RuntimeException e) {
             android.util.Log.w("TypeStore", "cabinet not synced with its package", e);
-            return "No type-reform package applied: " + (e.getMessage() == null ? e : e.getMessage()) + ". You can work, let the engineer know.";
+            return "Could not sync the cabinet with its type package: " + (e.getMessage() == null ? e : e.getMessage()) + ". Ask an engineer to check the revision.";
         }
     }
 
@@ -173,13 +173,13 @@ final class TypeStore {
         TypePackage.Pkg same = find(c, p.type, p.variant, p.revision);
         if (same != null) {
             if (same.sha256.equals(p.sha256)) return same;
-            throw new IOException("Revision «" + p.revision + "» type " + p.type + (p.variant.isEmpty() ? "" : ", signature " + p.variant)
-                    + " the version is not changed: the corrected package is released with the new version code.");
+            throw new IOException("Revision “" + p.revision + "” of type " + p.type + (p.variant.isEmpty() ? "" : ", variant " + p.variant)
+                    + " already exists with different content. Use a new revision code for a corrected package.");
         }
         File d = dir(c), f = new File(d, fileName(p)), tmp = new File(d, fileName(p) + ".tmp");
-        if (!d.isDirectory() && !d.mkdirs()) throw new IOException("No Package Folder Created");
+        if (!d.isDirectory() && !d.mkdirs()) throw new IOException("Could not create the package folder.");
         try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(zip); out.getFD().sync(); }
-        if (!tmp.renameTo(f)) { tmp.delete(); throw new IOException("Package not recorded"); }
+        if (!tmp.renameTo(f)) { tmp.delete(); throw new IOException("Could not save the package."); }
         return p;
     }
 
@@ -187,16 +187,16 @@ final class TypeStore {
     static String report(TypePackage.Pkg p) {
         StringBuilder b = new StringBuilder();
         b.append(p.designation).append(" — ").append(p.name);
-        if (!p.variant.isEmpty()) b.append("\nSubtype: ").append(p.variant).append(p.variantName.isEmpty() ? "" : " · " + p.variantName)
-                .append(p.baseRevision.isEmpty() ? "" : " · base: version " + p.baseRevision);
+        if (!p.variant.isEmpty()) b.append("\nVariant: ").append(p.variant).append(p.variantName.isEmpty() ? "" : " · " + p.variantName)
+                .append(p.baseRevision.isEmpty() ? "" : " · base revision: " + p.baseRevision);
         b.append("\nRevision: ").append(p.revisionTitle.isEmpty() ? p.revision : p.revisionTitle).append(p.revisionDate.isEmpty() ? "" : " · " + p.revisionDate);
-        if (p.synthetic) b.append("\nFictional DATA — Not Production Documents");
-        b.append("\nPhases: ").append(p.stages.size()).append(" · note: ").append(p.marks.size())
-                .append(" · positions: ").append(p.parts.rows.size()).append(" · wires: ").append(p.wires.rows.size());
+        if (p.synthetic) b.append("\nFictional training data. Not for production use.");
+        b.append("\nStages: ").append(p.stages.size()).append(" · progress markers: ").append(p.marks.size())
+                .append(" · parts: ").append(p.parts.rows.size()).append(" · wires: ").append(p.wires.rows.size());
         for (TypePackage.Stage s : p.stages) b.append("\n  ").append(s.n).append(". ").append(s.title);
-        b.append("\nSão- ").append(p.sha256, 0, 12).append("…");
-        if (!p.errors.isEmpty()) { b.append("\n\nSHORTS:"); for (String e : p.errors.subList(0, Math.min(10, p.errors.size()))) b.append("\n• ").append(e); }
-        b.append("\n\nThe installation adds a type to the catalogue. The control cabinets and their marks remain unchanged.");
+        b.append("\nSHA-256: ").append(p.sha256, 0, 12).append("…");
+        if (!p.errors.isEmpty()) { b.append("\n\nPackage errors:"); for (String e : p.errors.subList(0, Math.min(10, p.errors.size()))) b.append("\n• ").append(e); }
+        b.append("\n\nInstalling adds this revision to the catalog. Existing cabinets and progress stay unchanged.");
         return b.toString();
     }
 
@@ -262,9 +262,9 @@ final class TypeStore {
         Update u = new Update(to);
         ContentValues cab = db.one("cabinets", cabinet);
         if (cab == null || Db.s(cab, "package_sha256").isEmpty() || !to.type.equals(Db.s(cab, "type_code")) || !to.variant.equals(Db.s(cab, "variant_code"))) {
-            u.problems.add("Other type or subtype package: the cabinet is updated only by its type of audit"); return u;
+            u.problems.add("The package must match the current cabinet type and variant."); return u;
         }
-        if (to.revision.equals(Db.s(cab, "revision_code"))) { u.problems.add("The cabinet is already on the line " + to.revision); return u; }
+        if (to.revision.equals(Db.s(cab, "revision_code"))) { u.problems.add("The cabinet already uses revision " + to.revision); return u; }
         if (!to.ok()) { u.problems.add("Package contains errors"); return u; }
         ImportModel.Parsed[] t = TypePackage.tables(to);
         Map<String, Map<String, String>> ep = db.existing(cabinet, ImportModel.PARTS), ew = db.existing(cabinet, ImportModel.WIRES);
@@ -283,7 +283,7 @@ final class TypeStore {
             String type = p.parsed.type;
             boolean wire = ImportModel.WIRES.equals(type);
             Map<String, Map<String, String>> old = ImportModel.PARTS.equals(type) ? ep : wire ? ew : es;
-            for (ImportModel.Row r : p.conflicts) u.problems.add(label(type, values(r.f, null)) + " — the line cannot be clearly compared to the previous line (lines inserted or moved); check with document");
+            for (ImportModel.Row r : p.conflicts) u.problems.add(label(type, values(r.f, null)) + " — cannot match this row to the previous revision. Check the source document.");
             for (ImportModel.Row r : p.changed) {
                 if (ImportModel.SOURCE_ONLY.equals(r.changed)) { u.kept++; continue; }
                 Map<String, String> o = old.get(r.key);
@@ -291,8 +291,8 @@ final class TypeStore {
                 StringBuilder b = new StringBuilder(label(type, was));
                 int before = u.resets;
                 if (wire) {
-                    if (ImportModel.intersects(r.changed, ImportModel.END_A)) b.append(" · start ").append(Db.endText(was, true)).append(" → ").append(Db.endText(now, true)).append(reset(u, o, "done_a", ", start mark off"));
-                    if (ImportModel.intersects(r.changed, ImportModel.END_B)) b.append(" · end ").append(Db.endText(was, false)).append(" → ").append(Db.endText(now, false)).append(reset(u, o, "done_b", ", end mark off"));
+                    if (ImportModel.intersects(r.changed, ImportModel.END_A)) b.append(" · end A ").append(Db.endText(was, true)).append(" → ").append(Db.endText(now, true)).append(reset(u, o, "done_a", ", end A mark will reset"));
+                    if (ImportModel.intersects(r.changed, ImportModel.END_B)) b.append(" · end B ").append(Db.endText(was, false)).append(" → ").append(Db.endText(now, false)).append(reset(u, o, "done_b", ", end B mark will reset"));
                     if (r.changed.contains("kind")) b.append(" · type ").append(Db.s(was,"kind")).append(" → ").append(Db.s(now,"kind"));
                     describeSleeves(u,b,o,r.f);
                 }
@@ -310,31 +310,31 @@ final class TypeStore {
             if (wire) for (Map.Entry<String, ImportModel.Row> m : u.moved.entrySet()) {
                 Map<String, String> o = old.get(m.getKey());
                 ContentValues was = values(o, null), now = values(o, m.getValue().f);
-                StringBuilder b = new StringBuilder(label(type, was)).append(" · same guide under the new key line");
+                StringBuilder b = new StringBuilder(label(type, was)).append(" · same conductor with a new row identifier");
                 int before = u.resets;
-                if (!sameContact(o, m.getValue().f, "from")) b.append(" · start ").append(Db.endText(was, true)).append(" → ").append(Db.endText(now, true)).append(reset(u, o, "done_a", ", start mark off"));
-                if (!sameContact(o, m.getValue().f, "to")) b.append(" · end ").append(Db.endText(was, false)).append(" → ").append(Db.endText(now, false)).append(reset(u, o, "done_b", ", end mark off"));
+                if (!sameContact(o, m.getValue().f, "from")) b.append(" · end A ").append(Db.endText(was, true)).append(" → ").append(Db.endText(now, true)).append(reset(u, o, "done_a", ", end A mark will reset"));
+                if (!sameContact(o, m.getValue().f, "to")) b.append(" · end B ").append(Db.endText(was, false)).append(" → ").append(Db.endText(now, false)).append(reset(u, o, "done_b", ", end B mark will reset"));
                 if (!ImportModel.sameValue("kind",o.get("kind"),m.getValue().get("kind")))
                     b.append(" · type ").append(o.get("kind")).append(" → ").append(m.getValue().get("kind"));
                 describeSleeves(u,b,o,m.getValue().f);
                 if (u.resets > before) reset.add(b.toString());
-                else if (Db.state(was).done() > 0) other.add(b.append(", marks are moved").toString());
+                else if (Db.state(was).done() > 0) other.add(b.append(", marks will carry over").toString());
             }
-            for (ImportModel.Row r : p.added) other.add(label(type, values(r.f, null)) + " · new line");
+            for (ImportModel.Row r : p.added) other.add(label(type, values(r.f, null)) + " · new row");
             for (Map.Entry<String, Map<String, String>> e : old.entrySet()) {
                 if (keys.contains(e.getKey()) || wire && u.moved.containsKey(e.getKey())) continue;
                 ContentValues was = values(e.getValue(), null);
-                String l = label(type, was) + " · not in the new version";
+                String l = label(type, was) + " · missing from the new revision";
                 if (wire) {
                     if (FieldRecords.hasRecord(was)) u.problems.add(l+" · "+FieldRecords.REMOVE_NOTICE);
                     u.removedWires.add(e.getKey());
                     int before = u.resets;
                     for (String m : new String[]{"done_a", "done_b", "sleeve_done", "sleeve_b_done"}) reset(u, e.getValue(), m, "");
-                    if (u.resets > before) reset.add(l + ", removed with marks - check the conductor in the cabinet"); else other.add(l + ", removed");
+                    if (u.resets > before) reset.add(l + ", will be removed with its marks. Check the physical conductor."); else other.add(l + ", removed");
                 } else if (ImportModel.PARTS.equals(type)) {
                     u.removedParts.add(e.getKey());
-                    other.add(l + (Db.d(was, "mounted") > 0 || Db.d(was, "received") > 0 ? ", removed with account taken of receipt and installation" : ", removed"));
-                } else other.add(l + ", remains in the passport: the factory numbers are not removed");
+                    other.add(l + (Db.d(was, "mounted") > 0 || Db.d(was, "received") > 0 ? ", will be removed along with recorded receipt or installation quantities" : ", removed"));
+                } else other.add(l + ", retained in the equipment passport with its serial numbers");
             }
         }
         // «Установлено» / «Сборка выполнена» on an object the new revision has no mark for: kept, but no longer counted
@@ -344,7 +344,7 @@ final class TypeStore {
         for (TypePackage.Mark m : to.marks) now.add(m.code);
         for (ContentValues m : u.marks)
             if (was.contains(Db.s(m, "object_code")) && !now.contains(Db.s(m, "object_code")))
-                other.add("Mark «" + Db.s(m, "object_code") + "» · no new version of this mark: stays in the activity log");
+                other.add("Mark «" + Db.s(m, "object_code") + "» · no longer counted in this revision; history is retained");
         for (ImportModel.Plan p : new ImportModel.Plan[]{u.parts, u.wires, u.passport}) if (p != null) u.kept += p.unchanged.size();
         u.lines.addAll(reset);
         u.lines.addAll(other);
@@ -373,7 +373,7 @@ final class TypeStore {
                     || !u.marks.equals(marks(db,cabinet))
                     || (u.sourcePassport != null && (!u.sourcePassport.equals(db.existing(cabinet,ImportModel.PASSPORT))
                         || !u.serials.equals(serials(db,cabinet)))))
-                throw new IllegalStateException("Cabinet or its marks have changed. Open the version check again.");
+                throw new IllegalStateException("The cabinet or its progress changed. Review the revision again.");
             db.removeImported(cabinet, ImportModel.WIRES, u.removedWires, f + "/wires.csv");
             db.removeImported(cabinet, ImportModel.PARTS, u.removedParts, f + "/parts.csv");
             for (Map.Entry<String, ImportModel.Row> m : u.moved.entrySet()) db.moveWire(cabinet, m.getKey(), m.getValue(), f + "/wires.csv");
@@ -396,13 +396,13 @@ final class TypeStore {
     /** What the engineer reads before «Применить»: the marks that are reset by tags, then the other changes. */
     static String report(Update u) {
         StringBuilder b = new StringBuilder("Revision ").append(u.to.revisionTitle.isEmpty() ? u.to.revision : u.to.revisionTitle)
-                .append(" · são- ").append(u.to.sha256, 0, 12).append("…");
-        if (!u.ok()) { b.append("\n\nNOT APPLAUSE:"); for (String p : u.problems) b.append("\n• ").append(p); return b.toString(); }
-        b.append("\n\nNote removed: ").append(u.resets).append(" · line unchanged: ").append(u.kept).append(" (their marks retained)");
-        if (!u.moved.isEmpty()) b.append("\nWiring under the new key line: ").append(u.moved.size()).append(" — same conductor, marks are moved except end with other contact");
-        if (u.lines.isEmpty()) b.append("\nThe cabinet data don't change, only the version.");
+                .append(" · SHA-256: ").append(u.to.sha256, 0, 12).append("…");
+        if (!u.ok()) { b.append("\n\nCannot apply this revision:"); for (String p : u.problems) b.append("\n• ").append(p); return b.toString(); }
+        b.append("\n\nMarks to reset: ").append(u.resets).append(" · rows unchanged or with source-only changes: ").append(u.kept).append(" (marks kept)");
+        if (!u.moved.isEmpty()) b.append("\nConductors with new row identifiers: ").append(u.moved.size()).append(" · endpoint marks carry over only for unchanged contacts");
+        if (u.lines.isEmpty()) b.append("\nNo changes to recorded assembly tasks are listed.");
         for (String l : u.lines) b.append("\n• ").append(l);
-        b.append("\n\nAll changes are recorded in the corrigendum log.");
+        b.append("\n\nReview changes before applying this revision.");
         return b.toString();
     }
 
@@ -468,7 +468,7 @@ final class TypeStore {
 
     static byte[] bytes(InputStream in) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream(); byte[] buf = new byte[65536]; long total = 0;
-        for (int n; (n = in.read(buf)) > 0; ) { total += n; if (total > MAX) throw new IOException("File More than 150 MB"); out.write(buf, 0, n); }
+        for (int n; (n = in.read(buf)) > 0; ) { total += n; if (total > MAX) throw new IOException("File exceeds 150 MB."); out.write(buf, 0, n); }
         return out.toByteArray();
     }
 }

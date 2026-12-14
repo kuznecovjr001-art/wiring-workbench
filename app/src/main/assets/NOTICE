@@ -1,0 +1,5 @@
+Electromontazh
+Copyright 2026 Ilya Mikhailovich Pakhmutov
+
+The Gradle Wrapper and launcher scripts are distributed under Apache License 2.0.
+Bundled font, icon and dependency notices are listed in app/src/main/assets/licenses/THIRD_PARTY.txt.

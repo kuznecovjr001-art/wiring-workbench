@@ -1,7 +1,7 @@
 {
   "schema": "TRAIN-D1-cabinet-3d-package-v1",
   "cabinetType": "TRAIN-D1",
-  "version": "training-frame-1",
+  "version": "training-frame-2",
   "status": "TEST_PREVIEW",
   "applies_to": {
     "type_code": "TRAIN-D1",
@@ -13,13 +13,13 @@
   "files": [
     {
       "name": "cabinet.glb",
-      "bytes": 12280,
-      "sha256": "9d1d1a1841fdd24249f9a68a65ea961a8dd03efe83d5cbb6764cf2754d45f457"
+      "bytes": 2032,
+      "sha256": "5cff1199a3f9a4cf6b2216378a0af96396a2ef9a7670098def84d081c76954a5"
     },
     {
       "name": "cabinet.scene.json",
-      "bytes": 2024,
-      "sha256": "e5e6b289dab36b811845012f2d3b933fa2da2756e5bd00a3b92bdba857967557"
+      "bytes": 1973,
+      "sha256": "b00c6ed964af9f91a091fea8eb09aa9feb9f600fbdc468d95ede93c3ba3959f3"
     }
   ]
 }

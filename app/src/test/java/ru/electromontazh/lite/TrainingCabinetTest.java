@@ -5,6 +5,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
@@ -16,7 +17,13 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowAlertDialog;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import java.util.List;
 
 import static org.junit.Assert.*;
@@ -97,21 +104,116 @@ public class TrainingCabinetTest {
         assertTrue(scene.nodes.values().stream().allMatch(node -> "STRUCTURE".equals(node.group) && node.designation.isEmpty()));
         assertTrue(Equipment.build(activity.db, cabinet).zoneOf.containsKey("UD.X071"));
         assertNotNull(TypeModel.of(activity.db, cabinet).stepPlaces().get("UD.X071"));
-        UdxModelManifest connector = UdxModelRepository.manifest(activity, "UD.X071");
-        assertNotNull(connector);
-        assertEquals(4, connector.nodesOf("3").size());
-        assertEquals((byte) 'g', UdxModelRepository.glb(activity, connector).get(0));
+        assertNull(UdxModelRepository.manifest(activity, "UD.X071"));
+        assertNull(UdxModelRepository.packageVersion(activity));
         List<ContentValues> connectorParts = activity.db.allParts(cabinet).stream()
                 .filter(row -> Db.s(row, "designation").startsWith("TR-X071-")).toList();
-        var render = UdxModelRepository.printRender(activity, "UD.X071", "iso", connectorParts);
-        assertEquals(900, render.width);
-        assertEquals(connector.glbSha256, render.glbSha256);
-        assertEquals((byte) 0xff, render.jpeg[0]);
+        assertEquals(3, connectorParts.size());
+        assertThrows(UdxModelRepository.Missing.class,
+                () -> UdxModelRepository.printRender(activity, "UD.X071", "iso", connectorParts));
+        Docs.Request request = new Docs.Request();
+        request.context = activity;
+        Docs.Doc document = new Docs.Doc();
+        assertTrue(Docs.renders(request, document, "UD.X071", connectorParts, "iso").isEmpty());
+        assertTrue("Optional connector views must not block printing", document.warnings.isEmpty());
+        assertTrue(document.blocks.isEmpty());
 
         assertTrue(Printing.hasEnd(wire, Printing.SIDE_B));
         String label = Printing.labelText(wire, Printing.SIDE_B, Printing.T_ADDRESS);
         assertTrue(label, label.contains("UD.X071"));
         assertTrue(label, label.contains("a1"));
+    }
+
+    @Test public void eachPanelIsSearchableAndMovesOutwardWithoutHidingOtherPanels() throws Exception {
+        createCabinet();
+        CabinetModelRepository.installBundled(activity);
+        CabinetSceneManifest scene = CabinetModelRepository.scene(activity);
+        CabinetTree tree = CabinetScreen.tree(activity, scene);
+        assertEquals(5, tree.roots.size());
+        assertEquals(1, tree.find("left side", 10).size());
+        assertEquals(5, tree.unstaged().size());
+        var buffer = CabinetModelRepository.glb(activity, scene).duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        buffer.position(12);
+        byte[] chunk = new byte[buffer.getInt()];
+        buffer.position(20);
+        buffer.get(chunk);
+        JSONObject gltf = new JSONObject(new String(chunk, StandardCharsets.UTF_8));
+        JSONArray nodes = gltf.getJSONArray("nodes");
+        var bounds = new LinkedHashMap<String, float[]>();
+        for (int n = 0; n < nodes.length(); n++) {
+            JSONObject panel = nodes.getJSONObject(n);
+            float[] b = new float[6];
+            for (int i = 0; i < 3; i++) {
+                double center = panel.getJSONArray("translation").getDouble(i);
+                double half = panel.getJSONArray("scale").getDouble(i) / 2;
+                b[i] = (float) (center - half);
+                b[i + 3] = (float) (center + half);
+            }
+            bounds.put(panel.getString("name"), b);
+        }
+        assertTrue(ExplodePlan.flatShell(scene));
+        ExplodePlan plan = ExplodePlan.build(scene, bounds::get);
+        assertTrue(plan.hidden.isEmpty());
+        assertEquals(5, plan.moves.size());
+        for (var move : plan.moves) {
+            assertArrayEquals(new float[3], ExplodePlan.offsetAt(move, 0), 1e-6f);
+            float[] step = ExplodePlan.offsetAt(move, 1);
+            String face = scene.nodes.get(move.node).name;
+            switch (face) {
+                case "Back shell" -> assertTrue(step[2] < 0);
+                case "Left side" -> assertTrue(step[0] < 0);
+                case "Right side" -> assertTrue(step[0] > 0);
+                case "Top cap" -> assertTrue(step[1] > 0);
+                case "Base" -> assertTrue(step[1] < 0);
+                default -> fail("Unexpected panel " + face);
+            }
+            assertEquals(0.5f, move.progress(0.5f), 1e-6f);
+        }
+    }
+
+    @Test public void explicitConnectorImportAndRemovalDoNotChangeWiringOrTheFrame() throws Exception {
+        long cabinet = createCabinet();
+        CabinetModelRepository.installBundled(activity);
+        CabinetSceneManifest frame = CabinetModelRepository.scene(activity);
+        // Reuse the public box as a transport fixture. No connector geometry is stored in this test or the APK.
+        var data = CabinetModelRepository.glb(activity, frame).duplicate();
+        data.rewind();
+        byte[] box = new byte[data.remaining()];
+        data.get(box);
+        String code = "UD.X071";
+        var files = new LinkedHashMap<String, byte[]>();
+        files.put(code + ".glb", box);
+        JSONObject manifest = new JSONObject().put("schema", "TRAIN-D1-udx-model-manifest-v1")
+                .put("connector", code).put("glb", code + ".glb").put("glbSha256", UdxModelRepository.sha256(box))
+                .put("glbBytes", box.length).put("completeness", "schematic").put("layoutStatus", "transport-test")
+                .put("components", new JSONArray()).put("nodes", new JSONArray());
+        files.put(code + ".manifest.json", manifest.toString().getBytes(StandardCharsets.UTF_8));
+        JSONArray index = new JSONArray();
+        for (var entry : files.entrySet()) {
+            index.put(new JSONObject().put("name", entry.getKey()).put("bytes", entry.getValue().length)
+                    .put("sha256", UdxModelRepository.sha256(entry.getValue())));
+        }
+        JSONObject meta = new JSONObject().put("schema", "TRAIN-D1-udx-3d-package-v1")
+                .put("cabinetType", "TRAIN-D1").put("version", "transport-test").put("files", index);
+        files.put("udx3d.json", meta.toString().getBytes(StandardCharsets.UTF_8));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            for (var entry : files.entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue());
+                zip.closeEntry();
+            }
+        }
+        assertNull(UdxModelRepository.manifest(activity, code));
+        UdxModelRepository.importPackage(activity, new ByteArrayInputStream(bytes.toByteArray()));
+        assertEquals("transport-test", UdxModelRepository.packageVersion(activity));
+        assertNotNull(UdxModelRepository.manifest(activity, code));
+        assertArrayEquals(box, UdxModelRepository.raw(activity, code + ".glb"));
+        assertNull(UdxModelRepository.manifest(activity, "UD.X072"));
+        UdxModelRepository.removePackage(activity);
+        assertNull(UdxModelRepository.manifest(activity, code));
+        assertEquals(frame.glbSha256, CabinetModelRepository.scene(activity).glbSha256);
+        assertEquals(13, activity.db.wires(cabinet).size());
     }
 
     @Test public void recordsProgressNotesAndBacksUpTheCabinet() throws Exception {

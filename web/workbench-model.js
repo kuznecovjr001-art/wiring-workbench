@@ -78,13 +78,34 @@ const Workbench = (() => {
         return {number: checkedPanelNumber(number), records: restored, notes: [...restoredNotes]};
     }
 
+    function searchTerm(value) {
+        return String(value ?? '').trim().toLowerCase().replace(/\s*:\s*/g, ':');
+    }
+
+    function matchesRow(row, note, query) {
+        if (!query) return true;
+        const endpoints = ['from', 'to'].map(side =>
+            searchTerm([row[side + '_point'], row[side + '_pin']].filter(Boolean).join(':')));
+        // A complete contact query must not confuse J1:1 with J1:10 or J11:1.
+        if (/^[^:\s]+:[^:\s]+$/.test(query)) return endpoints.includes(query);
+        return [...endpoints, row.core, row.cable, row.harness, row.from_place, row.to_place, note]
+            .some(value => searchTerm(value).includes(query));
+    }
+
+    function progressText(done, total, matches) {
+        const operations = total === 1 ? 'operation' : 'operations';
+        const rows = matches === 1 ? 'row' : 'rows';
+        return `${done} of ${total} ${operations} complete · ${matches} ${rows}`;
+    }
+
     function reportCell(value) {
         let text = String(value ?? '');
         if (/^[\t\r\n]|^\s*[=+@-]/.test(text)) text = "'" + text;
         return '"' + text.replaceAll('"', '""') + '"';
     }
 
-    return {format, operations, checkedLength, checkedNote, checkedPanelNumber, replaceRecord, restore, reportCell};
+    return {format, operations, checkedLength, checkedNote, checkedPanelNumber, replaceRecord, restore, reportCell,
+            searchTerm, matchesRow, progressText};
 })();
 
 if (typeof module !== 'undefined') module.exports = Workbench;

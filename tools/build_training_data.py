@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Build the fictional training cabinet, diagrams, and original GLB models."""
+"""Build the fictional training dataset and its five-panel enclosure."""
 import argparse
 import csv
 import hashlib
 import io
 import json
-import math
 from pathlib import Path
 import struct
 import zipfile
@@ -33,12 +32,6 @@ GROUPS = [
     ("STRUCTURE", "Enclosure"), ("PANEL", "Mounting panel"), ("DOOR", "Door controls"),
     ("UDX_TOP", "Top connector"), ("HARNESS", "Cable routing"),
 ]
-PALETTE = {
-    "steel": (.44, .54, .62), "light": (.72, .79, .84), "zinc": (.48, .55, .58),
-    "black": (.035, .052, .07), "white": (.83, .86, .86), "blue": (.068, .27, .47),
-    "teal": (.025, .48, .42), "red": (.68, .065, .053), "amber": (.84, .43, .06),
-    "copper": (.58, .34, .075), "duct": (.15, .20, .24), "green": (.14, .47, .24),
-}
 
 
 def json_bytes(data):
@@ -77,22 +70,16 @@ class Model:
         self.nodes = []
         self.labels = []
 
-    def shape(self, name, group, center, size, material, *, mesh="box", target="", designator="", angle=0):
+    def panel(self, name, center, size):
         label = f"N{len(self.nodes) + 1:03}"
-        n = {"name": label, "mesh": (list(PALETTE).index(material) * 2) + (mesh == "cylinder"),
-             "translation": center, "scale": size}
-        if angle:
-            n["rotation"] = [0, math.sin(angle / 2), 0, math.cos(angle / 2)]
-        self.nodes.append(n)
-        self.labels.append({"node": label, "path": f"{TYPE}/{group}/{label}", "edgeId": label[1:],
-                            "productId": designator or label, "name": name, "group": group,
-                            "select": target or label, "designation": designator,
-                            "designationStatus": "NAME_MATCH" if designator else "",
+        self.nodes.append({"name": label, "mesh": 0, "translation": center, "scale": size})
+        self.labels.append({"node": label, "path": f"{TYPE}/{label}", "edgeId": label[1:],
+                            "productId": label, "name": name, "group": "STRUCTURE", "select": label,
+                            "designation": "", "designationStatus": "",
                             "inScene": True, "reason": "", "poseRisk": []})
-        return label
 
     def glb(self):
-        # Shared meshes with face normals keep repeat parts small.
+        # Every panel is an instance of one unit box. No hidden or unused geometry.
         faces = [
             ((0, 0, 1), [(-.5, -.5, .5), (.5, -.5, .5), (.5, .5, .5), (-.5, .5, .5)]),
             ((0, 0, -1), [(.5, -.5, -.5), (-.5, -.5, -.5), (-.5, .5, -.5), (.5, .5, -.5)]),
@@ -102,20 +89,11 @@ class Model:
             ((0, -1, 0), [(-.5, -.5, -.5), (.5, -.5, -.5), (.5, -.5, .5), (-.5, -.5, .5)]),
         ]
         box = [(normal, corner) for normal, corners in faces for i in (0, 1, 2, 0, 2, 3) for corner in [corners[i]]]
-        cylinder = []
-        for i in range(24):
-            a, b = [2 * math.pi * j / 24 for j in (i, i + 1)]
-            na, nb = (round(math.cos(a), 8) or 0, round(math.sin(a), 8) or 0, 0), (round(math.cos(b), 8) or 0, round(math.sin(b), 8) or 0, 0)
-            af, ab = (na[0] / 2, na[1] / 2, .5), (na[0] / 2, na[1] / 2, -.5)
-            bf, bb = (nb[0] / 2, nb[1] / 2, .5), (nb[0] / 2, nb[1] / 2, -.5)
-            cylinder.extend([(na, ab), (nb, bb), (nb, bf), (na, ab), (nb, bf), (na, af)])
-            cylinder.extend(((0, 0, 1), p) for p in ((0, 0, .5), af, bf))
-            cylinder.extend(((0, 0, -1), p) for p in ((0, 0, -.5), bb, ab))
         binary = bytearray()
         accessors, views = [], []
 
-        def vectors(order, kind):
-            values = [entry[order] for entry in kind]
+        def vectors(order):
+            values = [entry[order] for entry in box]
             start = len(binary)
             for value in values:
                 binary.extend(struct.pack("<3f", *value))
@@ -124,11 +102,10 @@ class Model:
                               "type": "VEC3", "min": list(map(min, zip(*values))), "max": list(map(max, zip(*values)))})
             return len(accessors) - 1
 
-        attributes = [{"POSITION": vectors(1, shape), "NORMAL": vectors(0, shape)} for shape in (box, cylinder)]
-        materials = [{"name": name, "pbrMetallicRoughness": {"baseColorFactor": [*color, 1.0],
-                     "metallicFactor": .13 if name in ("steel", "zinc", "copper") else 0,
-                     "roughnessFactor": .58}} for name, color in PALETTE.items()]
-        meshes = [{"primitives": [{"attributes": a, "material": mat}]} for mat in range(len(PALETTE)) for a in attributes]
+        attributes = {"POSITION": vectors(1), "NORMAL": vectors(0)}
+        materials = [{"name": "steel", "pbrMetallicRoughness": {
+            "baseColorFactor": [.44, .54, .62, 1.0], "metallicFactor": .13, "roughnessFactor": .58}}]
+        meshes = [{"primitives": [{"attributes": attributes, "material": 0}]}]
         data = {"asset": {"version": "2.0", "generator": TOOL}, "scene": 0,
                 "scenes": [{"nodes": list(range(len(self.nodes)))}], "nodes": self.nodes,
                 "meshes": meshes, "materials": materials, "accessors": accessors, "bufferViews": views,
@@ -141,14 +118,14 @@ class Model:
 
 def cabinet_model():
     m = Model()
-    for name, center, size, material in [
-        ("Back shell", (0, .37, -.12), (.55, .70, .028), "steel"),
-        ("Left side", (-.275, .37, -.016), (.023, .70, .22), "steel"),
-        ("Right side", (.275, .37, -.016), (.023, .70, .22), "steel"),
-        ("Top cap", (0, .721, -.014), (.57, .025, .25), "steel"),
-        ("Base", (0, .019, -.014), (.57, .028, .25), "steel"),
+    for name, center, size in [
+        ("Back shell", (0, .37, -.12), (.55, .70, .028)),
+        ("Left side", (-.275, .37, -.016), (.023, .70, .22)),
+        ("Right side", (.275, .37, -.016), (.023, .70, .22)),
+        ("Top cap", (0, .721, -.014), (.57, .025, .25)),
+        ("Base", (0, .019, -.014), (.57, .028, .25)),
     ]:
-        m.shape(name, "STRUCTURE", center, size, material)
+        m.panel(name, center, size)
     g = m.glb()
     scene = json_bytes({"schema": f"{TYPE}-cabinet-scene-v1", "glb": "cabinet.glb", "glbBytes": len(g),
                         "glbSha256": digest(g), "units": "m", "upAxis": "+Y", "frontAxis": "+Z",
@@ -156,32 +133,10 @@ def cabinet_model():
                         "groups": [{"id": "STRUCTURE", "label": "Enclosure", "defaultVisible": True}],
                         "nodes": m.labels})
     files = {"cabinet.glb": g, "cabinet.scene.json": scene}
-    index = {"schema": f"{TYPE}-cabinet-3d-package-v1", "cabinetType": TYPE, "version": "training-frame-1",
+    index = {"schema": f"{TYPE}-cabinet-3d-package-v1", "cabinetType": TYPE, "version": "training-frame-2",
              "status": "TEST_PREVIEW", "applies_to": {"type_code": TYPE, "variant_code": ""},
              "builder": {"script": TOOL}, "files": manifest_entries(files)}
     return {**files, "cabinet3d.json": json_bytes(index)}, json_bytes(index)
-
-
-def connector_model():
-    m = Model()
-    h = m.shape("Shell", "housing", (0, 0, 0), (.126, .083, .035), "steel")
-    i = m.shape("Insulating insert", "inserts", (0, 0, .023), (.091, .059, .019), "black")
-    pins, slots = [], []
-    for slot, x, y in (("a", -.025, .014), ("b", .025, .014), ("c", -.025, -.014), ("d", .025, -.014)):
-        name = m.shape(f"Contact {slot}", "contacts", (x, y, .037), (.011, .011, .025), "copper", mesh="cylinder")
-        pins.append(name)
-        slots.append({"node": name, "pos": "3", "group": "contacts", "slot": slot, "placement": "slot_from_pin_letters"})
-    g = m.glb()
-    meta = {"schema": f"{TYPE}-udx-model-manifest-v1", "connector": CONNECTOR, "glb": f"{CONNECTOR}.glb",
-            "glbSha256": digest(g), "glbBytes": len(g), "completeness": "exact",
-            "layoutStatus": "synthetic", "evidence": DEMO_NOTE, "housing": "Training connector shell",
-            "summary": "Four signal contacts, a1 through d1.", "contactAxis": "+Z",
-            "components": [{"pos": str(p), "bomCode": code, "designation": code, "unit": "pcs",
-                            "geometryStatus": "exact", "quantity": qty, "sceneNodes": qty}
-                           for p, code, qty in [(1, "TR-X071-H", 1), (2, "TR-X071-I", 1), (3, "TR-X071-P", 4)]],
-            "nodes": [{"node": h, "pos": "1", "group": "housing"},
-                      {"node": i, "pos": "2", "group": "inserts", "slot": "abcd", "placement": "slot_from_pin_letters"}, *slots]}
-    return {f"{CONNECTOR}.glb": g, f"{CONNECTOR}.manifest.json": json_bytes(meta)}
 
 
 def training_tables():
@@ -257,6 +212,7 @@ def type_package(cabinet_files):
              "stages": [{"n": n, "title": title, "view": view, "cards": cards, "queue": queue,
                          "norms": [], "warn_unmarked": []} for n, (title, view, cards, queue) in enumerate(stages, 1)]}
     model = {"format": "electromontazh-model", "schema": 1, "applies_to": applies,
+             # Allowed import formats, not a list of embedded files. No connector model ships.
              "models": [f"{TYPE}-cabinet-3d-package-v1", f"{TYPE}-udx-3d-package-v1"],
              "tree": {"assembly_until": 3, "unit_marks": {"PANEL": "010", "DOOR": "020", "ROOF": "030"},
                       "groups": [{"group": key, "label": title, "order": n}
@@ -298,7 +254,6 @@ def outputs():
         f"types/{TYPE}_r1.cabinet.zip": type_package(cabinet),
         "3d/cabinet/cabinet3d.zip": archive(cabinet),
         "3d/cabinet/bundled.json": bundled,
-        **{f"3d/udx/{name}": data for name, data in connector_model().items()},
     }
 
 
@@ -307,8 +262,12 @@ def main():
     parser.add_argument("--check", action="store_true", help="Verify committed assets against the generator")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1] / "app/src/main/assets"
-    mismatches = []
-    for name, data in outputs().items():
+    expected = outputs()
+    # Do not silently leave a connector or an old project beside a newly built sample.
+    mismatches = [path.relative_to(root).as_posix() for folder in ("3d", "catalog", "types")
+                  for path in (root / folder).rglob("*")
+                  if path.is_file() and path.relative_to(root).as_posix() not in expected]
+    for name, data in expected.items():
         path = root / name
         if args.check:
             if not path.is_file() or path.read_bytes() != data:

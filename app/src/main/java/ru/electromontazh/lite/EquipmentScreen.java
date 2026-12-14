@@ -21,7 +21,7 @@ final class EquipmentScreen {
         a.title(a.content, "Wiring");
         // search first (UI2-03): while a query is typed the queues step aside so the results are in sight
         LinearLayout list = a.col(), work = a.col();
-        EditText field = WiresScreen.searchField(a, "Search a device, contact or terminal strip .", search, v -> search = v,
+        EditText field = WiresScreen.searchField(a, "Search for a device, contact or terminal block", search, v -> search = v,
                 () -> { work.setVisibility(search.isEmpty() ? android.view.View.VISIBLE : android.view.View.GONE); fill(a, list, m, search); });
         a.content.addView(field, a.lp()); a.space(a.content, 6);
         a.item(work, InternalConnectionsScreen.TITLE, "Wire lengths and groups", () -> a.push(InternalConnectionsScreen.PAGE));
@@ -30,9 +30,9 @@ final class EquipmentScreen {
         // reference views in one group; the link map is the «Размещение» tab, so it is not repeated here
         if (MoreScreen.engineering(a)) {
             a.caption(work, "Drawings and lists");
-            a.item(work, "Connection diagram", "schematic sheets, search for instrument", () -> SchemeScreen.open(a, ""));
-            a.item(work, "Drawings of harnesses", "they're going to be burning behind the harness.", () -> HarnessScreen.open(a, ""));
-            a.item(work, "All wires", "complete list of connections", () -> a.push("wires"));
+            a.item(work, "Connection diagram", "Browse schematic sheets or find a device", () -> SchemeScreen.open(a, ""));
+            a.item(work, "Harness drawings", "Find wires and endpoints by harness", () -> HarnessScreen.open(a, ""));
+            a.item(work, "All wires", "Browse the full connection table", () -> a.push("wires"));
             a.space(work, 8);
         }
         work.setVisibility(search.isEmpty() ? android.view.View.VISIBLE : android.view.View.GONE);
@@ -84,14 +84,14 @@ final class EquipmentScreen {
         }
         final int go = next;
         if (go > 0) a.btn(parent, "Wire-by-wire connection · " + route.stages.get(go - 1).queue, () -> WireByWireScreen.open(a, "pstage:" + go), true);
-        else a.btn(parent, "Connecting wires to the wire · entire cabinet", () -> WireByWireScreen.open(a, ""), true);
+        else a.btn(parent, "Wire-by-wire connection · entire cabinet", () -> WireByWireScreen.open(a, ""), true);
         if (progress.isEmpty()) { a.space(parent, 8); return; }
-        a.caption(parent, "Arrangement");
+        a.caption(parent, "Layout");
         for (java.util.Map.Entry<Integer, CabinetWork.Progress> e : progress.entrySet()) {
             int n = e.getKey(); CabinetWork.Progress p = e.getValue();
             boolean ready=p.endsDone==p.ends && p.specialDone==p.special;
-            String detail=p.ends==0?"":"connected "+p.endsDone+" of "+p.ends+" of course";
-            if (p.special>0) detail+=(detail.isEmpty()?"":"\n")+"marker sleeves and presentation "+p.specialDone+" of "+p.special;
+            String detail=p.ends==0?"":"Connected "+p.endsDone+" of "+p.ends+" wire ends";
+            if (p.special>0) detail+=(detail.isEmpty()?"":"\n")+"Sleeves and end finishing: "+p.specialDone+" of "+p.special;
             a.item(parent,route.stages.get(n-1).queue,(ready?"✓ ":"")+detail,
                     ()->WireByWireScreen.open(a,"pstage:"+n));
         }
@@ -108,10 +108,10 @@ final class EquipmentScreen {
             if (!Wiring.RESERVE.equals(Db.s(w, "kind")) || Wiring.isRealPoint(Db.s(w, "from_point")) || Wiring.isRealPoint(Db.s(w, "to_point"))) continue;
             if (!Wiring.cableOf(Db.s(w, "cable"), Db.s(w, "core")).isEmpty()) continue;
             String h = Db.s(w, "harness").trim();
-            byHarness.computeIfAbsent((h.isEmpty() ? "No harness specified in the table" : "Harness " + h) + " · reserve cable specified", k -> new java.util.ArrayList<>()).add(w);
+            byHarness.computeIfAbsent((h.isEmpty() ? "No harness specified in the table" : "Harness " + h) + " · spare conductors", k -> new java.util.ArrayList<>()).add(w);
         }
         if (byHarness.isEmpty()) return;
-        a.caption(parent, "Reserve wires");
+        a.caption(parent, "Spare conductors");
         for (java.util.Map.Entry<String, java.util.List<ContentValues>> e : byHarness.entrySet()) {
             a.label(parent, e.getKey() + " · " + e.getValue().size());
             for (ContentValues w : e.getValue()) WiresScreen.wireCard(a, parent, w, null);
@@ -192,15 +192,15 @@ final class EquipmentScreen {
                 card(a, list, d, unit(route, d) ? unitTitle(route, d) : WiresScreen.equipName(a, d), unit(route, d) ? sum(m, d) : m.ends.get(d));
         }
         if (groups.isEmpty()) a.label(list, q.isEmpty()
-                ? "There are no items of this type in the table."
-                : "Nothing found. Try the symbol without a blank, for example.");
+                ? "No items of this type are listed."
+                : "No matches. Try the device ID without spaces.");
     }
 
     /** «Блок управления · разъёмы X2–X11»: the unit's name and the range of its connectors. */
     private static String unitTitle(CabinetProfile route, String unit) {
         List<String> c = route.connectors(unit);
         String first = c.get(0).substring(unit.length() + 1), last = c.get(c.size() - 1).substring(unit.length() + 1);
-        return route.name(unit) + " · breakups " + (c.size() == 1 ? first : first + "–" + last);
+        return route.name(unit) + " · connectors " + (c.size() == 1 ? first : first + "–" + last);
     }
 
     /** «Корпус», «Шпилька М6»: points of protective earth, not equipment. */
@@ -234,7 +234,7 @@ final class EquipmentScreen {
         LinearLayout.LayoutParams p = a.lp(); p.bottomMargin = a.dp(4); list.addView(c, p);
         c.setOnClickListener(v -> MontageScreen.openFromList(a, code));
         if (a.picking && "equipment".equals(a.page)) { DocsScreen.pickBox(a, c, code); c.setOnClickListener(v -> DocsScreen.toggle(a, code)); }
-        c.setContentDescription(code + " " + name + ", after all, noted " + ends[0] + " of " + ends[1]);
+        c.setContentDescription(code + " " + name + ", ends marked: " + ends[0] + " of " + ends[1]);
     }
 
     // ------------------------------------------------------------------ map
@@ -259,7 +259,7 @@ final class EquipmentScreen {
                 r.pin = here.contains(" : ") ? here.substring(here.indexOf(" : ") + 3) : "·";
                 r.core = WiresScreen.designation(w);
                 r.otherReal = Wiring.isRealPoint(Db.s(w, a ? "to_point" : "from_point"));
-                r.other = r.otherReal ? WiresScreen.endText(w, !a) : (Db.s(w, a ? "to_point" : "from_point").trim().isEmpty() ? "no response" : Db.s(w, a ? "to_point" : "from_point").trim());
+                r.other = r.otherReal ? WiresScreen.endText(w, !a) : (Db.s(w, a ? "to_point" : "from_point").trim().isEmpty() ? "other endpoint not listed" : Db.s(w, a ? "to_point" : "from_point").trim());
                 r.doneHere = a ? st.doneA : st.doneB; r.doneOther = a ? st.doneB : st.doneA;
                 r.pinPosition = here.contains(" : ") ? here.substring(0, here.indexOf(" : ")) : here;
                 rows.add(r);
@@ -292,7 +292,7 @@ final class EquipmentScreen {
         Set<String> positions = new HashSet<>();
         for (SchemeViews.StripRow r : rows) positions.add(r.pinPosition);
         for (SchemeViews.StripRow r : rows) {
-            if (positions.size() > 1 && !r.pinPosition.equals(group)) out.add(SchemeViews.StripRow.header(r.pinPosition.isEmpty() ? "Reserve / discharge" : r.pinPosition));
+            if (positions.size() > 1 && !r.pinPosition.equals(group)) out.add(SchemeViews.StripRow.header(r.pinPosition.isEmpty() ? "Spare or open end" : r.pinPosition));
             group = r.pinPosition;
             out.add(r);
         }
@@ -301,9 +301,9 @@ final class EquipmentScreen {
 
     static void renderStrip(MainActivity a, List<ContentValues> wires, Map<Long, Integer> att) {
         List<SchemeViews.StripRow> rows = stripRows(wires, att);
-        if (rows.isEmpty()) { a.label(a.content, "There are no lines for this location on the statement."); return; }
-        a.content.addView(a.text("The left-hand output is marked to mark this end. The line is long, sectional, stamp; from there, the second end is moved. The screen, reserve or open end is the end.", 12, MainActivity.SUB, false));
-        a.label(a.content, "Figure 2D: Conclusions on the table of compounds, without physical location of the nests. The view on the mounting or docking side is not shown - the map of the nests is not confirmed.");
+        if (rows.isEmpty()) { a.label(a.content, "No rows are listed for this location."); return; }
+        a.content.addView(a.text("Tap the pin on the left to mark this end. Tap the row for length, cross-section, cable type and the other end. Shield and spare finishing are recorded separately.", 12, MainActivity.SUB, false));
+        a.label(a.content, "These 2D rows follow the connection table. They do not show physical cavity positions or connector orientation.");
         a.space(a.content, 6);
         SchemeViews.TerminalStripView[] view = new SchemeViews.TerminalStripView[1];
         view[0] = new SchemeViews.TerminalStripView(a, rows, new SchemeViews.StripListener() {

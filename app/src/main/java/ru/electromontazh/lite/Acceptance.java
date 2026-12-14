@@ -40,25 +40,25 @@ final class Acceptance {
         if (prof != null) {
             // an end or unit the route does not place is work nobody is led to: it blocks until the route covers it
             List<String> gaps = prof.check(db, cabinet);
-            if (!gaps.isEmpty()) out.add(new Reason("route", "The route of the type does not cover: " + gaps.size() + " (" + gaps.get(0) + (gaps.size() > 1 ? "…" : "") + ")", gaps.size()));
+            if (!gaps.isEmpty()) out.add(new Reason("route", "Items missing from the assembly route: " + gaps.size() + " (" + gaps.get(0) + (gaps.size() > 1 ? "…" : "") + ")", gaps.size()));
         } else if (CabinetProfile.error(c, db, cabinet) != null) out.add(new Reason("route", CabinetProfile.error(c, db, cabinet), 1));
         CabinetWork.Progress work = CabinetWork.cabinetProgress(db, cabinet); // the one percent of the cabinet
         total = work.total(); left = work.remaining();
-        if (total == 0) out.add(new Reason("work", "No specific installation works — composition and connections not loaded", 1));
-        else if (left > 0) out.add(new Reason("work", "Installations not performed: " + left + " of " + total, left));
+        if (total == 0) out.add(new Reason("work", "No assembly tasks defined. Check the parts list and wiring table.", 1));
+        else if (left > 0) out.add(new Reason("work", "Assembly tasks remaining: " + left + " of " + total, left));
         long remarks = db.remarks(cabinet, true);
-        if (remarks > 0) out.add(new Reason("remarks", "Public comments: " + remarks, (int) remarks));
+        if (remarks > 0) out.add(new Reason("remarks", "Open notes: " + remarks, (int) remarks));
         int mismatch = 0;
         for (Map.Entry<Long, Integer> e : db.wireFlags(c, cabinet).entrySet()) if ((e.getValue() & Db.FLAG_MISMATCH) != 0) mismatch++;
-        if (mismatch > 0) out.add(new Reason("mismatch", "Cricket wires: " + mismatch, mismatch));
+        if (mismatch > 0) out.add(new Reason("mismatch", "Conductors with verification mismatches: " + mismatch, mismatch));
         int verify = 0, loose = 0;
         for (ContentValues w : db.wires(cabinet)) { if (!"ok".equals(Db.s(w, "verify"))) verify++; if (Db.state(w).otherEndUnknown()) loose++; }
         for (ContentValues p : db.allParts(cabinet)) if (!"ok".equals(Db.s(p, "verify"))) verify++;
-        if (verify > 0) out.add(new Reason("verify", "Line \"check by document\" (composite and connections)): " + verify, verify));
-        if (loose > 0) out.add(new Reason("loose", "Wire not specified in the table: " + loose, loose));
+        if (verify > 0) out.add(new Reason("verify", "Parts and wiring rows to verify against the source: " + verify, verify));
+        if (loose > 0) out.add(new Reason("loose", "Conductors with an unknown far end: " + loose, loose));
         int serials = 0;
         for (ContentValues item : db.passport(cabinet)) serials += db.serialCounts(item)[2];
-        if (serials > 0) out.add(new Reason("serials", "No passport item number provided: " + serials, serials));
+        if (serials > 0) out.add(new Reason("serials", "Missing equipment serial numbers: " + serials, serials));
         return out;
     }
 
@@ -71,11 +71,11 @@ final class Acceptance {
         Decision decision=new Decision(a);
         boolean accepted=decision.accepted;
         LinearLayout c = a.card(a.content);
-        if (accepted && reasons.isEmpty()) c.addView(a.text("✓ Control cabinet accepted", 20, OK, true));
-        else if (accepted) c.addView(a.text("the cabinet was accepted, but after the acceptance check, there were reasons: " + reasons.size(), 18, WARN, true));
-        else if (reasons.isEmpty()) c.addView(a.text("No obstacles — the cabinet can be accepted", 18, OK, true));
-        else c.addView(a.text("cannot be accepted " + reasons.size(), 18, WARN, true));
-        a.label(c, "Review work, verification, open notes and the equipment passport before recording acceptance.");
+        if (accepted && reasons.isEmpty()) c.addView(a.text("✓ Cabinet accepted", 20, OK, true));
+        else if (accepted) c.addView(a.text("Accepted earlier · new issues to review: " + reasons.size(), 18, WARN, true));
+        else if (reasons.isEmpty()) c.addView(a.text("Ready for acceptance", 18, OK, true));
+        else c.addView(a.text("Acceptance blocked · categories to review: " + reasons.size(), 18, WARN, true));
+        a.label(c, "This record tracks cabinet sign-off. It does not replace electrical tests or an inspection.");
         for (Reason r : reasons) {
             // a tap leads to that work; the state is said in words with a sign, not by colour
             a.item(a.content, 0, "✕ " + r.text, hint(r.code), () -> go(a, r.code));
@@ -88,21 +88,22 @@ final class Acceptance {
         if (accepted) a.btn(a.content, "Revoke acceptance…", () -> revoke(a,decision), false);
         List<ContentValues> history = a.db.acceptances(a.cabinet);
         if (!history.isEmpty()) {
-            a.caption(a.content, "The acceptance history");
+            a.caption(a.content, "Acceptance history");
             LinearLayout h = a.card(a.content);
             SimpleDateFormat f = new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.ROOT);
             for (ContentValues e : history)
-                h.addView(a.text(f.format(new Date(e.getAsLong("at"))) + " · " + ("accepted".equals(Db.s(e, "action")) ? "adopted" : "acceptive examination cancelled") + " · " + Db.s(e, "actor")
+                h.addView(a.text(f.format(new Date(e.getAsLong("at"))) + " · " + ("accepted".equals(Db.s(e, "action")) ? "Accepted" : "Acceptance revoked") + " · " + Db.s(e, "actor")
                         + (Db.s(e, "note").isEmpty() ? "" : " · " + Db.s(e, "note")), 14, INK, false));
         }
     }
 
     private static String hint(String code) {
         switch (code) {
-            case "work": return "Open: still to be implemented";
-            case "remarks": return "Open comment log";
-            case "serials": return "Open passport";
-            case "mismatch": case "verify": case "loose": return "Decision on document (engineering regime, \"Cricket»)";
+            case "work": return "View remaining tasks";
+            case "remarks": return "Review open notes";
+            case "serials": return "Open equipment passport";
+            case "mismatch": case "verify": case "loose": return "Review against the approved source document";
+            case "route": return "Review the assembly route and source data";
             default: return null;
         }
     }
@@ -112,7 +113,8 @@ final class Acceptance {
             case "work": MontageScreen.renderRemaining(a); break;
             case "remarks": WiresScreen.remarks(a); break;
             case "serials": a.push("passport"); break;
-            default: a.alert("Needs decisions on document", "The difference, line \"check the document\" or undefined end is closed by the engineer (the engineer's mode of \"Corner\").");
+            case "route": a.alert("Review assembly route", "Ask an engineer to check the cabinet type and revision against the assembly route. Resolve missing assignments before acceptance."); break;
+            default: a.alert("Source review required", "Ask an engineer to compare the wiring and parts with the approved documents. Use Engineering mode to review discrepancies. An assembly mark alone does not clear a verification issue.");
         }
     }
 
@@ -141,9 +143,9 @@ final class Acceptance {
                 if (person.isEmpty() || !person.equals(Profiles.current(a)) || !person.equals(a.db.actor))
                     throw new IllegalStateException("The technician has changed. Open the acceptance check again.");
                 if (!version.equals(CabinetGuard.fingerprint(latest(a))))
-                    throw new IllegalStateException("The decision has already been changed. Check the acceptance history.");
+                    throw new IllegalStateException("The acceptance record has changed. Check its history and try again.");
                 if (!accepted && !reasons(a.db,a,a.cabinet).isEmpty())
-                    throw new IllegalStateException("You can't accept. Check the list of comments and work.");
+                    throw new IllegalStateException("Acceptance is blocked. Review outstanding issues and try again.");
                 a.db.addAcceptance(a.cabinet,!accepted,note,
                         accepted?"":CabinetWork.cabinetProgress(a.db,a.cabinet).label());
             });
@@ -151,26 +153,26 @@ final class Acceptance {
     }
 
     private static void confirm(MainActivity a,Decision decision) {
-        if (Profiles.current(a).isEmpty()) { a.alert("Who takes?", "Select the technician on the main screen of the cabinet — the receipt check is signed by the person."); return; }
+        if (Profiles.current(a).isEmpty()) { a.alert("Select an inspector", "Choose a technician on the cabinet dashboard. Their name will be recorded with this acceptance."); return; }
         LinearLayout f = a.form();
-        EditText note = a.field(f, "Note (optional))", "", false, true);
+        EditText note = a.field(f, "Note (optional)", "", false, true);
         a.label(f, "Inspector: " + Profiles.current(a));
         android.app.AlertDialog d = new android.app.AlertDialog.Builder(a).setTitle("Accept the entire cabinet?").setView(f)
                 .setNegativeButton("Cancel", null).setPositiveButton("Accept", (x, y) -> {
-                    if (decision.save(a,str(note))) a.done("Control cabinet accepted",decision.person);
+                    if (decision.save(a,str(note))) a.done("Cabinet accepted",decision.person);
                     a.render();
                 }).create();
         a.sheet(d);
     }
 
     private static void revoke(MainActivity a,Decision decision) {
-        if (Profiles.current(a).isEmpty()) { a.alert("Who cancels?", "Select the technician on the main screen of the cabinet."); return; }
+        if (Profiles.current(a).isEmpty()) { a.alert("Select a technician", "Choose a technician on the cabinet dashboard. Their name will be recorded with this revocation."); return; }
         LinearLayout f = a.form();
-        EditText why = a.field(f, "Reason for cancellation", "", false, true);
-        android.app.AlertDialog d = new android.app.AlertDialog.Builder(a).setTitle("Cancel the acceptance check?").setView(f)
-                .setNegativeButton("Back", null).setPositiveButton("Cancel the acceptance check", null).create();
+        EditText why = a.field(f, "Reason for revoking acceptance", "", false, true);
+        android.app.AlertDialog d = new android.app.AlertDialog.Builder(a).setTitle("Revoke cabinet acceptance?").setView(f)
+                .setNegativeButton("Back", null).setPositiveButton("Revoke acceptance", null).create();
         d.setOnShowListener(x -> d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (str(why).isEmpty()) { why.setError("Please specify why"); return; }
+            if (str(why).isEmpty()) { why.setError("Enter a reason"); return; }
             decision.save(a,str(why)); d.dismiss(); a.render();
         }));
         a.sheet(d);

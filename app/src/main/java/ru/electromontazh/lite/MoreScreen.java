@@ -43,10 +43,11 @@ final class MoreScreen {
         PopupMenu p = new PopupMenu(a, anchor);
         if (a.cabinet >= 0) {
             if (a.node >= 0 && engineering(a)) {
-                p.getMenu().add("Node Data").setOnMenuItemClickListener(i -> { MontageScreen.editNode(a, a.db.one("assemblies", a.node)); return true; });
-                p.getMenu().add("Add Set").setOnMenuItemClickListener(i -> { MontageScreen.editPart(a, null); return true; });
+                p.getMenu().add("Edit assembly").setOnMenuItemClickListener(i -> { MontageScreen.editNode(a, a.db.one("assemblies", a.node)); return true; });
+                p.getMenu().add("Add part").setOnMenuItemClickListener(i -> { MontageScreen.editPart(a, null); return true; });
                 p.getMenu().add("Add connection").setOnMenuItemClickListener(i -> { WiresScreen.editWire(a, null); return true; });
             }
+            if (a.cabinet > 0 && engineering(a)) p.getMenu().add("More").setOnMenuItemClickListener(i -> { a.openTab("more"); return true; });
             if (a.cabinet > 0) p.getMenu().add(FieldRecords.EXPORT_LABEL).setOnMenuItemClickListener(i -> {
                 exportFieldRecords(a);
                 return true;
@@ -68,7 +69,7 @@ final class MoreScreen {
             names.add("Cabinet data: imports, reports and backups"); actions.add(() -> a.openTab("more"));
             names.add("Edit device locations on the 2D layout"); actions.add(() -> { a.mapEdit = true; a.openTab("map"); });
             // the undo strip covers the fitter's last marks; the full journal is for reviewing a shift
-            names.add("Installation log"); actions.add(() -> a.push("journal"));
+            names.add("Activity log"); actions.add(() -> a.push("journal"));
         }
         // with a cabinet open, import and copies live in «Данные шкафа»; without one they are only here
         if (a.cabinet < 0) {
@@ -100,19 +101,19 @@ final class MoreScreen {
 
     static void backupSaved(MainActivity a, Db.BackupResult r) {
         if (r.missing.isEmpty() && r.typeWarnings.isEmpty()) {
-            a.toast("Full backup copy saved, photo: " + r.photos + ", type-suppliers: " + r.packages); return;
+            a.toast("Backup saved · photos: " + r.photos + " · type packages: " + r.packages); return;
         }
         StringBuilder s = new StringBuilder();
         for (Map.Entry<String, String> e : r.missing.entrySet()) s.append("\n• Photo ").append(e.getKey()).append(" — ").append(e.getValue());
         for (String warning : r.typeWarnings) s.append("\n• ").append(warning);
-        a.alert("Copy Incomplete", "All records saved, photo: " + r.photos + ", type-suppliers: " + r.packages
-                + ". Not in (copy marked incomplete)):" + s);
+        a.alert("Incomplete backup", "All database records saved · photos: " + r.photos + " · type packages: " + r.packages
+                + ". Missing from this backup:" + s);
 
     }
 
     /** A ZIP copy is described from its rows and restored as a stream after confirmation; an older JSON copy as before. */
     static void importBackup(MainActivity a,Uri uri) {
-        a.background("Checking a copy of the data on the device…","Can't open a copy.",
+        a.background("Checking backup…","Could not open backup",
                 ()->RestoreReview.read(a,uri),(screen,preview)->preview.show(screen));
     }
 
@@ -131,7 +132,7 @@ final class MoreScreen {
         if (!revisions.isEmpty()) {
             List<String> names = new ArrayList<>(); List<Runnable> open = new ArrayList<>();
             for (TypePackage.Pkg p : revisions) { names.add("Revision " + p.revision + (p.revisionTitle.isEmpty() ? "" : " · " + p.revisionTitle)); open.add(() -> previewUpdate(a, p)); }
-            a.item(a.content, R.drawable.ic_import, "Update Type Package", "Review source changes and the progress carried forward", () -> a.choose("Type package version", names, open));
+            a.item(a.content, R.drawable.ic_import, "Update type package", "Review source changes and the progress carried forward", () -> a.choose("Choose a revision", names, open));
         }
         a.caption(a.content, "Data exchange");
         String stem = PassportScreen.fileStem(a);
@@ -140,14 +141,14 @@ final class MoreScreen {
                 java.util.Arrays.asList(() -> createFile(a, EXPORT_PROGRESS, "text/csv", stem + "-assembly.csv"), () -> PassportScreen.exportPassportAction(a),
                         () -> createFile(a, EXPORT_PARTS, "text/csv", stem + "-parts.csv"), () -> createFile(a, EXPORT_WIRES, "text/csv", stem + "-connections.csv"),
                         () -> createFile(a, EXPORT_ERRORS, "application/json", stem + "-discrepancies.json"))));
-        if (a.cabinet > 0) a.item(a.content, R.drawable.ic_export, FieldRecords.EXPORT_LABEL, "Measurements and observations CSV",
+        if (a.cabinet > 0) a.item(a.content, R.drawable.ic_export, FieldRecords.EXPORT_LABEL, "Wire lengths and notes · CSV",
                 () -> exportFieldRecords(a));
         a.item(a.content, R.drawable.ic_export, "Supervisor report", "Progress by stage, time and open notes · JSON",
                 () -> createFile(a, EXPORT_REPORT, "application/json", stem + "-supervisor-report-" + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(new Date()) + ".json"));
         if (MasterLink.available(a)) { // only the shop floor's network build (-PlanExchange)
             String master = MasterLink.address(a);
-            a.item(a.content, R.drawable.ic_export, "Send report to the network master", master.isEmpty() ? "No address for master program - engineer is entering" : "as at " + master, () -> sendReport(a));
-            if (engineering(a)) a.item(a.content, R.drawable.ic_settings, "Address of Master Program", master.isEmpty() ? "not specified" : master, () -> editMasterAddress(a));
+            a.item(a.content, R.drawable.ic_export, "Send report to supervisor", master.isEmpty() ? "Set the receiver address in Engineering mode" : "Send to " + master, () -> sendReport(a));
+            if (engineering(a)) a.item(a.content, R.drawable.ic_settings, "Supervisor receiver address", master.isEmpty() ? "Not set" : master, () -> editMasterAddress(a));
         }
         List<String> imports = new ArrayList<>(java.util.Arrays.asList("Parts, wiring and passport · CSV"));
         List<Runnable> importActions = new ArrayList<>(java.util.Arrays.<Runnable>asList(() -> importMenu(a)));
@@ -155,31 +156,31 @@ final class MoreScreen {
         a.item(a.content, R.drawable.ic_backup, "Backups", "Save, restore and manage local backups", () -> a.choose("Backups",
                 java.util.Arrays.asList("Save a full backup", "Restore from file", "Automatic backups"),
                 java.util.Arrays.asList(() -> backupToFile(a), () -> openFile(a, IMPORT_BACKUP), () -> showAutoBackups(a))));
-        a.label(a.content, "Files are stored through system selection of location. Nothing is sent automatically.");
+        a.label(a.content, "Choose where to save each export. Keep backups private: they can contain technician names, notes and photos.");
         a.caption(a.content, "3D models");
         String cabinet3d = CabinetModelRepository.packageVersion(a);
         boolean modelAvailable=CabinetModelRepository.available(a);
-        if (modelAvailable) a.btn(a.content,cabinet3d==null ? "Show integrated model" : "Open 3D cabinet model",
+        if (modelAvailable) a.btn(a.content,cabinet3d==null ? "Open training frame in 3D" : "Open cabinet in 3D",
                 ()->CabinetScreen.open(a),true);
         List<String> whole = new ArrayList<>(java.util.Collections.singletonList("Import cabinet 3D package (.zip)…"));
         List<Runnable> wholeActions = new ArrayList<>(java.util.Collections.<Runnable>singletonList(() -> openFile(a, MainActivity.IMPORT_CABINET_3D)));
-        if (cabinet3d != null) { whole.add("Remove 3D bag of cabinet"); wholeActions.add(() -> a.confirm("Remove 3D bag of cabinet?", "The control cabinet model will be removed from the device. The cabinet and the 3D unit of the.", "Remove",
+        if (cabinet3d != null) { whole.add("Remove cabinet 3D package"); wholeActions.add(() -> a.confirm("Remove cabinet 3D package?", "This removes the installed model for this cabinet type. Cabinet records and connector models will not change.", "Remove",
                 () -> { UdxScreen.release(a); CabinetModelRepository.removePackage(a); a.render(); })); }
         String modelDescription=cabinet3d!=null
-                ? (modelAvailable ? "Package installed "+cabinet3d+" · details not verified" : "Check the compatibility of the package")
-                : modelAvailable ? "The model is attached to the application. The package is unpacked at the first opening."
-                : "There's no appropriate package for this cabinet.";
-        a.item(a.content,R.drawable.ic_tab_map,"3D cabinet model (test))",modelDescription,
+                ? (modelAvailable ? "Installed · version "+cabinet3d+" · check against your source documents" : "Installed package does not match this cabinet. Check the type and revision.")
+                : modelAvailable ? "Includes a fictional enclosure frame only. Opens offline."
+                : "No matching model. Import a compatible offline ZIP.";
+        a.item(a.content,R.drawable.ic_tab_map,"Cabinet 3D package",modelDescription,
                 ()->a.choose("Cabinet 3D model",whole,wholeActions));
         String version = UdxModelRepository.packageVersion(a);
         List<String> udx = new ArrayList<>(java.util.Collections.singletonList("Import connector 3D package (.zip)…"));
         List<Runnable> udxActions = new ArrayList<>(java.util.Collections.<Runnable>singletonList(() -> openFile(a, MainActivity.IMPORT_3D)));
-        if (version != null) { udx.add("Remove 3D package"); udxActions.add(() -> a.confirm("Remove 3D package?", "The 3D Model tab will return to the files of this assembly or show \"Model is in preparation.\" The cabinet data remain unchanged.", "Remove",
+        if (version != null) { udx.add("Remove connector 3D package"); udxActions.add(() -> a.confirm("Remove connector 3D package?", "This removes the installed connector models for this cabinet type. Cabinet records and the enclosure model will not change.", "Remove",
                 () -> { UdxScreen.release(a); UdxModelRepository.removePackage(a); a.render(); })); }
-        a.item(a.content, R.drawable.ic_tab_map, "3D models of separations .", version == null ? "Offline pack not installed: C1 factory models are transferred by the owner"
-                : "Offline pack, version installed " + version, () -> a.choose("3D models .", udx, udxActions));
+        a.item(a.content, R.drawable.ic_tab_map, "Connector 3D models", version == null ? "Optional · Import a compatible offline ZIP to see connector details."
+                : "Installed · version " + version, () -> a.choose("Connector 3D models", udx, udxActions));
         a.space(a.content, 16);
-        Button delete = a.button("Remove cabinet", () -> a.confirm("Remove entire cabinet?", "All its positions, connections, marks, factory numbers and printing tasks will be removed.", "Remove", () -> {
+        Button delete = a.button("Remove cabinet", () -> a.confirm("Remove entire cabinet?", "This deletes the cabinet, its parts, connections, progress, serial numbers and print jobs from this device.", "Remove", () -> {
             if (!autoBackup(a, "before-delete", true)) return;
             a.db.deleteCabinet(a.cabinet); a.cabinet = -1; a.node = -1; a.page = "home"; a.navigation.clear(); a.render();
         }), false);
@@ -200,17 +201,17 @@ final class MoreScreen {
     /** The report over the network to the PC program's receiver; the same file as «Отчёт мастеру». */
     static void sendReport(MainActivity a) {
         String master = MasterLink.address(a);
-        if (master.isEmpty()) { a.alert("Report to the network master", "No address specified for the master program. The engineer is using it: \"Another."); return; }
+        if (master.isEmpty()) { a.alert("Supervisor address required", "In Engineering mode, open Menu → More → Supervisor receiver address and enter the PC address."); return; }
         long cabinet = a.cabinet;
-        a.background("Sending the report to the master…", "Report not sent", () -> MasterLink.send(master, MasterReport.json(a, a.db, cabinet)), (screen, r) -> screen.toast("Report accepted by Master's Program"));
+        a.background("Sending supervisor report…", "Report not sent", () -> MasterLink.send(master, MasterReport.json(a, a.db, cabinet)), (screen, r) -> screen.toast("Supervisor report received"));
     }
 
     static void editMasterAddress(MainActivity a) {
         LinearLayout f = a.form();
-        EditText address = a.field(f, "The address of the master &apos; s PC (e.g. 10. 0.0.5 or 10. 0.0.5:8765)", MasterLink.address(a), false, false);
-        a.sheet(new AlertDialog.Builder(a).setTitle("Address of Master Program").setView(a.scroll(f)).setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
+        EditText address = a.field(f, "PC address (for example, 10.0.0.5:8765)", MasterLink.address(a), false, false);
+        a.sheet(new AlertDialog.Builder(a).setTitle("Supervisor receiver address").setView(a.scroll(f)).setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
             String typed = address.getText().toString().trim(), url = MasterLink.normalize(typed);
-            if (!typed.isEmpty() && url == null) { a.toast("Need a view address 10. 0.0.5:8765"); return; }
+            if (!typed.isEmpty() && url == null) { a.toast("Enter a valid address, such as 10.0.0.5:8765"); return; }
             Theme.prefs(a).edit().putString(MasterLink.PREF, url == null ? "" : url).apply(); a.render();
         }));
     }
@@ -237,20 +238,20 @@ final class MoreScreen {
 
     /** Theme, keep-screen-on and large mode. Theme and size need the activity rebuilt, state is saved. */
     static void renderPreferences(MainActivity a) {
-        a.caption(a.content, "Fitting and comfort");
+        a.caption(a.content, "Display and controls");
         LinearLayout c = a.card(a.content);
         a.label(c, "Theme");
         String mode = Theme.mode(a);
-        c.addView(a.chips(new String[][]{{Theme.MODE_SYSTEM, "Like in the system"}, {Theme.MODE_LIGHT, "Light"}, {Theme.MODE_DARK, "Dark"}}, mode,
+        c.addView(a.chips(new String[][]{{Theme.MODE_SYSTEM, "System"}, {Theme.MODE_LIGHT, "Light"}, {Theme.MODE_DARK, "Dark"}}, mode,
                 k -> { Theme.prefs(a).edit().putString("theme", k).apply(); a.recreate(); }));
         a.space(c, 8);
-        c.addView(a.toggle("The screen won't go out while it's running.", keepScreen(a), () -> toggleKeepScreen(a)), a.lp());
+        c.addView(a.toggle("Keep screen on", keepScreen(a), () -> toggleKeepScreen(a)), a.lp());
         a.space(c, 6);
-        c.addView(a.toggle("Large mode (gloves))", gloves(a), () -> toggleGloves(a)), a.lp());
-        a.label(c, "Large mode increases text and buttons on all screens.");
+        c.addView(a.toggle("Glove mode", gloves(a), () -> toggleGloves(a)), a.lp());
+        a.label(c, "Use larger text and buttons throughout the app.");
         a.space(c, 6);
         c.addView(a.toggle("Engineering mode", engineering(a), () -> { Theme.prefs(a).edit().putBoolean("engineering", !engineering(a)).apply(); a.render(); }), a.lp());
-        a.label(c, "Open verification, process routes, diagrams, imports and backups.");
+        a.label(c, "Use Menu → Engineering tools for verification and process routes. With a cabinet open, choose Menu → More for imports, exports and backups.");
     }
 
     static final String PARTEX_LINKS = "T-800 and T-1000 drivers for Windows: https://promark.partex.us/Download\n"
@@ -260,13 +261,13 @@ final class MoreScreen {
 
     /** Catalog, formats, printer facts and app facts; reachable with or without an open cabinet. */
     static void renderSettings(MainActivity a) {
-        a.title(a.content, "Reference and help");
+        a.title(a.content, "Application settings");
         renderPreferences(a);
         LinearLayout docs = a.card(a.content);
         a.btn(docs, "Quick start", () -> a.push("help"), false);
         a.btn(docs, "About and license", () -> a.push("about"), false);
         if (engineering(a)) {
-            a.caption(a.content, "Model Catalogue");
+            a.caption(a.content, "Cabinet catalog");
             for (Catalog.Type t : Catalog.types(a)) {
                 LinearLayout c = a.card(a.content);
                 c.addView(a.text(t.designation, 17, INK, true));
@@ -279,11 +280,11 @@ final class MoreScreen {
                     if (r.pkg != null) a.label(c, "Package " + r.pkg.fileName + " · SHA-256 " + r.pkg.sha256.substring(0, 12) + "…");
                 }
             }
-            a.label(a.content, "The versions are unchangeable: a new copy receives a copy of the selected version. The cabinet from the type package is transferred to another version of its type: \"An update of the type package\" — the marks are moved in strings, the contact is removed, the list is shown before the record is recorded.");
-            a.caption(a.content, "Formats CSV");
+            a.label(a.content, "Each cabinet uses a specific revision. If another revision is available, choose Menu → More → Update type package. Review changes first: a changed contact can reset its progress mark.");
+            a.caption(a.content, "CSV formats");
             LinearLayout csv = a.card(a.content);
             a.label(csv, CSV_HELP);
-            a.caption(a.content, "Ever since the first time,");
+            a.caption(a.content, "Wire label printing");
             LinearLayout printer = a.card(a.content);
             a.label(printer, "Select wire ends, choose sleeve stock and preview the job before printing or exporting CSV.");
             a.label(printer, "Diagnostic queries: " + T1000Protocol.documented());
@@ -292,13 +293,13 @@ final class MoreScreen {
             printer.addView(links);
             a.btn(printer, "USB diagnostics", () -> a.push("usb"), false);
         }
-        a.caption(a.content, "Annex");
+        a.caption(a.content, "About this app");
         LinearLayout about = a.card(a.content);
         String version = "";
         try { version = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName; } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
-        a.label(about, "Electromontazh " + version + " · database schema " + Db.VERSION + " · works without network and accounts.");
+        a.label(about, "Electromontazh " + version + " · database schema " + Db.VERSION + " · works offline without an account.");
         a.label(about, Info.COPYRIGHT + " · Apache License 2.0");
-        a.label(about, "Marks mean the installation performed, not the electrical inspection or acceptance check of the TCI.");
+        a.label(about, "Progress marks record assembly work. They do not certify an electrical inspection or final acceptance.");
     }
 
     /** Stage-by-stage montage summary for the owner's records (no QC or acceptance fields). */
@@ -306,7 +307,7 @@ final class MoreScreen {
         StringBuilder out = new StringBuilder(BOM);
         ContentValues c = a.db.one("cabinets", a.cabinet);
         out.append(Csv.row("Product", s(c, "name"), "Serial number", s(c, "serial"), "Revision", Catalog.label(a, c)));
-        out.append(Csv.row("STEP/ knot", "Complete", "Total", "Assembly progress", "Remaining"));
+        out.append(Csv.row("Stage or assembly", "Complete", "Total", "Assembly progress", "Remaining"));
         a.db.beginWorkSnapshot(a.cabinet);
         try {
             CabinetProfile prof = CabinetWork.route(a.db, a.cabinet);
@@ -322,7 +323,7 @@ final class MoreScreen {
             CabinetWork.Progress all = CabinetWork.cabinetProgress(a.db, a.cabinet);
             out.append(Csv.row("Full cabinet", "" + all.done(), "" + all.total(), all.percentText(), all.label()));
         } finally { a.db.endWorkSnapshot(); }
-        out.append(Csv.row("Note", "Percentage of installation operations noted; not electrical or non-admission inspection of TCI."));
+        out.append(Csv.row("Note", "Progress is the share of assembly tasks marked complete, not proof of electrical testing or acceptance."));
         return out.toString();
     }
 
@@ -334,7 +335,7 @@ final class MoreScreen {
 
 
     static void importMenu(MainActivity a) {
-        String[] items = {"Parts list" + (a.node >= 0 ? " — in knot " + s(a.db.one("assemblies", a.node), "name") + ", if not specified" : ""), "Wiring table", "Passport items"};
+        String[] items = {"Parts list" + (a.node >= 0 ? " · default assembly: " + s(a.db.one("assemblies", a.node), "name") : ""), "Wiring table", "Passport items"};
         a.sheet(new AlertDialog.Builder(a).setTitle("Import CSV").setItems(items, (d, w) -> openFile(a, w == 0 ? REQ_PARTS : w == 1 ? REQ_WIRES : REQ_PASSPORT))
                 .setNegativeButton("Cancel", null));
     }
@@ -345,13 +346,13 @@ final class MoreScreen {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT); intent.addCategory(Intent.CATEGORY_OPENABLE); intent.setType("image/*");
         try { a.startActivityForResult(intent, MainActivity.IMPORT_PHOTO); } catch (Exception e) {
             PhotoAttachment.clear(a);
-            a.alert("No photo selection application", "" + e.getMessage());
+            a.alert("No photo picker available", "" + e.getMessage());
         }
     }
 
     static void openFile(MainActivity a, int req) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT); intent.addCategory(Intent.CATEGORY_OPENABLE); intent.setType("*/*");
-        try { a.startActivityForResult(intent, req); } catch (Exception e) { a.alert("No application to select files", "" + e.getMessage()); }
+        try { a.startActivityForResult(intent, req); } catch (Exception e) { a.alert("No file picker available", "" + e.getMessage()); }
     }
     static void createFile(MainActivity a, int req, String mime, String name) {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT); intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -363,14 +364,14 @@ final class MoreScreen {
             a.alert("Job not ready","Open the queue and check the markers again.");
             return;
         }
-        try { a.startActivityForResult(intent, req); } catch (Exception e) { a.exports.take(req); a.alert("No file save provider is available.", "" + e.getMessage()); }
+        try { a.startActivityForResult(intent, req); } catch (Exception e) { a.exports.take(req); a.alert("No file destination available", "" + e.getMessage()); }
     }
     static byte[] read(MainActivity a, Uri uri) throws Exception { return read(a, uri, 30L << 20); }
     static byte[] read(MainActivity a, Uri uri, long max) throws Exception {
         try (InputStream in = a.getContentResolver().openInputStream(uri); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             if (in == null) throw new IllegalStateException("Could not open the file.");
             byte[] buf = new byte[8192]; int n; long total = 0;
-            while ((n = in.read(buf)) != -1) { total += n; if (total > max) throw new IllegalStateException("File More " + (max >> 20) + " MB"); out.write(buf, 0, n); }
+            while ((n = in.read(buf)) != -1) { total += n; if (total > max) throw new IllegalStateException("File exceeds " + (max >> 20) + " MB"); out.write(buf, 0, n); }
             return out.toByteArray();
         }
     }
@@ -394,11 +395,11 @@ final class MoreScreen {
     static void previewType(MainActivity a, byte[] zip, String file) {
         TypePackage.Pkg p;
         try { p = TypePackage.read(zip, file); }
-        catch (java.io.IOException e) { a.alert("Type not accepted", "Nothing's changed.\n" + e.getMessage()); return; }
+        catch (java.io.IOException e) { a.alert("Invalid cabinet package", "No changes were made.\n" + e.getMessage()); return; }
         AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle("Type package " + p.type + " · verification").setMessage(TypeStore.report(p)).setNegativeButton("Close", null);
-        if (p.ok()) b.setPositiveButton("Set", (x, y) -> {
-            try { TypeStore.install(a, zip, file); a.toast("Type " + p.type + " · revision " + p.revision + " established"); a.render(); }
-            catch (java.io.IOException e) { a.alert("Type not installed", "Nothing's changed.\n" + e.getMessage()); }
+        if (p.ok()) b.setPositiveButton("Install", (x, y) -> {
+            try { TypeStore.install(a, zip, file); a.toast("Type " + p.type + " · revision " + p.revision + " installed"); a.render(); }
+            catch (java.io.IOException e) { a.alert("Could not install type package", "No changes were made.\n" + e.getMessage()); }
         });
         a.sheet(b);
     }
@@ -411,9 +412,9 @@ final class MoreScreen {
             try {
                 if (!autoBackup(a, "before-revision", true)) return;
                 TypeStore.apply(a.db, a.cabinet, u);
-                a.toast("The cabinet is on the version " + p.revision + (u.resets > 0 ? " · denoted: " + u.resets : ""));
+                a.toast("Cabinet updated to revision " + p.revision + (u.resets > 0 ? " · marks reset: " + u.resets : ""));
                 a.render();
-            } catch (Exception e) { a.alert("Version not updated", "Data not changed.\n" + e.getMessage()); }
+            } catch (Exception e) { a.alert("Revision not updated", "No data changed.\n" + e.getMessage()); }
         });
         a.sheet(b);
     }
@@ -422,7 +423,7 @@ final class MoreScreen {
     static void readImport(MainActivity a, int request, Uri uri) {
         if (a.cabinet < 0) { a.alert("Imports", "Open the cabinet first."); return; }
         long cabinet = a.cabinet, node = a.node;
-        a.background("Checking the file…", "Import not implemented", () -> {
+        a.background("Checking the file…", "Import failed", () -> {
             byte[] raw = read(a, uri);
             return new ImportPreview(a.db, cabinet, node, request, fileName(a, uri), Csv.decode(raw), Csv.legacy(raw));
         }, MoreScreen::showImport);
@@ -439,56 +440,65 @@ final class MoreScreen {
         ImportModel.Plan plan = preview.plan;
         ImportModel.Parsed parsed = plan.parsed;
         if (!parsed.ok()) {
-            StringBuilder b = new StringBuilder("File Not Imported, Data Not Changed. Error: " + parsed.errorCount + "\n\n");
+            StringBuilder b = new StringBuilder("No changes were made. Errors: " + parsed.errorCount + "\n\n");
             for (String e : parsed.errors) b.append("• ").append(e).append('\n');
-            if (parsed.errorCount > parsed.errors.size()) b.append("and then ").append(parsed.errorCount - parsed.errors.size());
+            if (parsed.errorCount > parsed.errors.size()) b.append("Additional errors: ").append(parsed.errorCount - parsed.errors.size());
             a.alert("Errors in " + file, b.toString());
             return;
         }
         StringBuilder b = new StringBuilder();
-        if (legacy) b.append("File not in U-08-8, read asinfo-1251. Check the Russian letters in the modifications below: if they are replaced by \"paints\", press \"Cancel\" and save the file in U-08-8.\n\n");
-        b.append("File records: ").append(parsed.rows.size()).append('\n');
+        if (legacy) b.append("This file was read as Windows-1251. If any characters look wrong, cancel and save it as UTF-8 before importing again.\n\n");
+        b.append("Rows in file: ").append(parsed.rows.size()).append('\n');
         b.append("New: ").append(plan.added.size()).append('\n');
-        b.append("No change: ").append(plan.unchanged.size()).append('\n');
+        b.append("Unchanged: ").append(plan.unchanged.size()).append('\n');
         b.append("Changed in file: ").append(plan.changed.size()).append('\n');
         if (ImportModel.WIRES.equals(parsed.type))
-            b.append("CSV updates the connections. The installation marks are not transcribed from the report. Use a full copy to transfer.\n");
-        if (!plan.conflicts.isEmpty()) b.append("Conflict of lines (not applicable)): ").append(plan.conflicts.size()).append('\n');
-        if (!plan.missing.isEmpty()) b.append("It's in the app, not in the file: ").append(plan.missing.size()).append(" (will remain unchanged)\n");
+            b.append("CSV imports wiring data, not progress marks. Use a full backup to transfer progress.\n");
+        if (!plan.conflicts.isEmpty()) b.append("Conflicting rows to skip: ").append(plan.conflicts.size()).append('\n');
+        if (!plan.missing.isEmpty()) b.append("Only in this cabinet: ").append(plan.missing.size()).append(" (will remain unchanged)\n");
         if (!plan.notes.isEmpty()) { b.append("\nChanges:\n"); for (String n : plan.notes) b.append("• ").append(n).append('\n'); }
         if (!parsed.warnings.isEmpty()) {
             b.append("\nWarnings (").append(parsed.warningCount).append("):\n");
             for (String w : parsed.warnings) b.append("• ").append(w).append('\n');
         }
-        b.append("\nNew records will be granted status «").append(ImportModel.verifyLabel(parsed.rows.isEmpty() ? "check" : parsed.rows.get(0).get("verify")))
-                .append("», check the data against the reference document before mounting.");
-        if (plan.added.isEmpty() && plan.changed.isEmpty()) { a.alert((plan.conflicts.isEmpty() ? "Nothing to import: " : "Imports stopped, string conflicts: ") + file, b.toString()); return; }
-        AlertDialog.Builder bld = new AlertDialog.Builder(a).setTitle("File Check: " + file).setMessage(b.toString()).setNegativeButton("Cancel", null);
+        if (!plan.added.isEmpty()) {
+            int verified = 0, missing = 0;
+            for (ImportModel.Row row : plan.added) {
+                if (ImportModel.V_OK.equals(row.get("verify"))) verified++;
+                else if (ImportModel.V_NOSRC.equals(row.get("verify"))) missing++;
+            }
+            b.append("\nNew rows · marked verified: ").append(verified)
+                    .append(" · to verify: ").append(plan.added.size() - verified - missing)
+                    .append(" · no source: ").append(missing).append('.');
+        }
+        b.append("\nCheck the data against the approved documents before assembly.");
+        if (plan.added.isEmpty() && plan.changed.isEmpty()) { a.alert((plan.conflicts.isEmpty() ? "Nothing to import: " : "Import blocked by conflicting rows: ") + file, b.toString()); return; }
+        AlertDialog.Builder bld = new AlertDialog.Builder(a).setTitle("Review import: " + file).setMessage(b.toString()).setNegativeButton("Cancel", null);
         if (!plan.added.isEmpty()) bld.setPositiveButton("Add new (" + plan.added.size() + ")", (d, w) -> applyImport(a, preview, false));
-        if (!plan.changed.isEmpty()) bld.setNeutralButton("Add and update Changed", (d, w) -> applyImport(a, preview, true));
+        if (!plan.changed.isEmpty()) bld.setNeutralButton(plan.added.isEmpty() ? "Update changed rows" : "Add and update", (d, w) -> applyImport(a, preview, true));
         a.sheet(bld);
     }
 
     private static void applyImport(MainActivity a, ImportPreview preview, boolean update) {
-        if (a.cabinet != preview.cabinet) { a.alert("Imports", "Another cabinet is open. Repeat import."); return; }
+        if (a.cabinet != preview.cabinet) { a.alert("Imports", "Another cabinet is open. Start the import again."); return; }
         ImportModel.Plan plan = preview.plan;
-        a.background("I keep the autocopy and the changes…", "Import not implemented", () -> {
+        a.background("Backing up data and applying changes…", "Import failed", () -> {
             try { writeAutoBackup(a, "before-import", true); }
-            catch (Exception e) { throw new IllegalStateException("Could not create autocopy. Data not changed. " + e.getMessage()); }
+            catch (Exception e) { throw new IllegalStateException("Could not create a backup. No data changed. " + e.getMessage()); }
             return a.db.applyPreview(preview, update);
         }, (screen, o) -> {
-            screen.alert("Imports completed", "Added: " + o.added + "\nUpdated: " + o.updated + "\nNo change: " + o.unchanged
-                    + (o.resetMarks > 0 ? "\nDemarked due to change of contact: " + o.resetMarks : "")
-                    + (o.provenance > 0 ? "\nOnly source modified (marks retained)): " + o.provenance : "")
-                    + (!plan.conflicts.isEmpty() ? "\nNo conflicts of lines applied: " + plan.conflicts.size() : "")
-                    + (!update && !plan.changed.isEmpty() ? "\nChanged lines intact: " + plan.changed.size() : ""));
+            screen.alert("Import complete", "Added: " + o.added + "\nUpdated: " + o.updated + "\nUnchanged: " + o.unchanged
+                    + (o.resetMarks > 0 ? "\nMarks reset after contact changes: " + o.resetMarks : "")
+                    + (o.provenance > 0 ? "\nSource-only changes (marks kept): " + o.provenance : "")
+                    + (!plan.conflicts.isEmpty() ? "\nConflicting rows skipped: " + plan.conflicts.size() : "")
+                    + (!update && !plan.changed.isEmpty() ? "\nUpdates skipped: " + plan.changed.size() : ""));
             screen.render();
         });
     }
 
     static void confirmRestore(MainActivity a, String json, String file) {
         try { Db.requireStandalone(json); }
-        catch (Exception e) { a.alert("I need a full copy.", e.getMessage()); return; }
+        catch (Exception e) { a.alert("Full backup required", e.getMessage()); return; }
         confirmRestore(a, json, file, () -> a.db.restoreJsonWithTypes(json, a.photoDir()));
     }
 
@@ -496,20 +506,20 @@ final class MoreScreen {
     static void confirmRestore(MainActivity a, String json, String file, java.util.concurrent.Callable<Db.RestoreResult> restore) {
         try {
             String notice=RestoreReview.message(a.db,Db.checkBackup(json));
-            a.confirm("Reset «"+file+"»?",notice,"Re-establish",()->restoreConfirmed(a,restore));
-        } catch (Exception e) { a.alert("It's not a backup copy.",""+e.getMessage()); }
+            a.confirm("Restore from “"+file+"”?",notice,"Restore",()->restoreConfirmed(a,restore));
+        } catch (Exception e) { a.alert("Invalid backup",""+e.getMessage()); }
     }
 
     static void restoreConfirmed(MainActivity a,java.util.concurrent.Callable<Db.RestoreResult> restore) {
-        a.background("Rebuilding base…", () -> {
+        a.background("Restoring backup…", () -> {
                 try { writeAutoBackup(a, "before-restore", true); }
-                catch (Exception e) { throw new IllegalStateException("Autocopies not created - recovery stopped, data not changed.\n" + (e.getMessage() == null ? e : e.getMessage())); }
+                catch (Exception e) { throw new IllegalStateException("Could not save an automatic backup. Restore stopped before replacing any data.\n" + (e.getMessage() == null ? e : e.getMessage())); }
                 return restore.call();
             }, (screen, missing) -> {
                 screen.resetForCabinet(-1); screen.page = "home"; screen.render();
-                if (missing.missingPhotos.isEmpty() && missing.missingTypes.isEmpty()) screen.toast("Base restored");
-                else screen.alert("Recovery incomplete", "Re-established: No photo or type dependence; routes/documents may not be accessible:\n"
-                        + String.join("\n", missing.missingTypes) + (missing.missingPhotos.isEmpty() ? "" : "\nPhoto:\n" + String.join("\n", missing.missingPhotos)));
+                if (missing.missingPhotos.isEmpty() && missing.missingTypes.isEmpty()) screen.toast("Backup restored");
+                else screen.alert("Backup restored with warnings", "Records restored, but some resources are missing. Routes or documents may be unavailable:\n"
+                        + String.join("\n", missing.missingTypes) + (missing.missingPhotos.isEmpty() ? "" : "\nMissing photos:\n" + String.join("\n", missing.missingPhotos)));
             });
     }
 
@@ -526,7 +536,7 @@ final class MoreScreen {
         try { writeAutoBackup(a, reason, force); return true; }
         catch (Exception e) {
             // the periodic copy never blocks the work; a copy before a destructive step does
-            if (force) a.alert("Autocopies not created", "Stopped, data not changed.\n" + (e.getMessage() == null ? e.toString() : e.getMessage()));
+            if (force) a.alert("Could not save an automatic backup", "Operation stopped. No data changed.\n" + (e.getMessage() == null ? e.toString() : e.getMessage()));
             return !force;
         }
     }
@@ -538,12 +548,12 @@ final class MoreScreen {
 
     static void showAutoBackups(MainActivity a) {
         File[] files = autoDir(a).listFiles((d, n) -> n.endsWith(".json"));
-        if (files == null || files.length == 0) { a.alert("Autocopies", "No autocopies are available, they are created every 6 hours and before import, rehabilitation and disposal."); return; }
+        if (files == null || files.length == 0) { a.alert("Automatic backups", "No automatic backups yet. The app backs up existing cabinets before imports, restores and deletions. Use Save a full backup to include photos."); return; }
         Arrays.sort(files,AutomaticCopies::newestFirst);
         Map<String, File> map = new LinkedHashMap<>();
         for (File f : files) map.put(f.getName().replace(".json", "") + " · " + (f.length() / 1024 + 1) + " KB", f);
         String[] names = map.keySet().toArray(new String[0]);
-        a.sheet(new AlertDialog.Builder(a).setTitle("Autocopies (news above))").setItems(names, (d, w) -> {
+        a.sheet(new AlertDialog.Builder(a).setTitle("Automatic backups · newest first").setItems(names, (d, w) -> {
             importBackup(a,Uri.fromFile(map.get(names[w])));
         }).setNegativeButton("Close", null));
     }

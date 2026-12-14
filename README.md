@@ -3,57 +3,63 @@
 [![Build and tests](https://github.com/kuznecovjr001-art/wiring-workbench/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/kuznecovjr001-art/wiring-workbench/actions/workflows/android.yml)
 [![Apache License 2.0](https://img.shields.io/badge/license-Apache%202.0-2f516c)](LICENSE)
 
-**An offline Android workspace for cabinet assembly, wiring and inspection.** Electromontazh connects each conductor, contact and part to the cabinet revision it belongs to. A technician can trace a connection, find it in 3D, record the work and hand the cabinet over with its history intact.
+**Offline cabinet assembly and wiring for Android.** Follow a conductor from one contact to the other, mark each end separately, and leave the next person a record of what still needs work. Every cabinet has its own revision, serial number, progress and notes.
 
-[Download the Android APK](https://github.com/kuznecovjr001-art/wiring-workbench/releases/latest) · [Try the wiring-only browser demo](#browser-demo) · [Read the data format guide](docs/FILE_FORMATS.md)
+[Build the Android app](#build-the-android-app) · [Try the browser demo](#browser-demo) · [Check a build](docs/VERIFY.md) · [Data formats](docs/FILE_FORMATS.md)
 
-## Get started
+> **Which version should I use?** Build this source tree for the full workspace. The [v0.1.0 preview](https://github.com/kuznecovjr001-art/wiring-workbench/releases/tag/v0.1.0) is an older wiring-only demo. Its APK does not contain the assembly dashboard or 3D viewer.
 
-1. Install the APK on an Android 8.0 or newer device or emulator.
-2. Open **New cabinet**, choose **Training Control Cabinet** and **Training revision**, and enter a cabinet name and serial number.
-3. Open **Wiring**, select **UD.X071**, and find contact **a1**. Its conductor **W109** links to terminal **X1:2**.
-4. Open **3D model** to inspect the empty cabinet enclosure. Use the **2D layout** to find training devices by zone.
-5. Use **Labeling** to prepare a marker job, or return to the dashboard to review **Cabinet acceptance**.
+![Cabinet dashboard with the next assembly stage, installation progress and wiring progress](docs/screenshots/cabinet-dashboard.png)
 
-The bundled cabinet enclosure, wiring and route are fictional training material. The app keeps cabinet data on the device. Enable **Engineering mode** in **Menu → Application settings** for data import, verification, revision updates, backups and exports.
+## Try one connection
 
-## Workspace
+The Android sample is a fictional **Training Control Cabinet** with five assembly stages and 13 connections. You do not need a printer, a network connection or your own drawings to try it.
 
-![Electromontazh cabinet dashboard showing the next assembly stage, wiring progress and installation progress](docs/screenshots/cabinet-dashboard.png)
+1. In **New cabinet**, choose **Training Control Cabinet** and **Training revision**. Use `DEMO-01` for the serial number and select **Create**.
+2. Open **Wiring** and choose `UD.X071`. Contact `a1` is one end of **W109**. The other end is `X1:2`.
+3. Mark just one end. Verify that the other end still needs work. Add a note, then reopen the cabinet and check that your mark and note stayed with it.
+4. Open **3D model** to examine the empty enclosure. Use the **2D layout** to find the sample devices. The 3D sample deliberately contains no installed equipment or connector geometry.
+5. Preview a marker in **Labeling**. Return to the dashboard and check **Cabinet acceptance** to see what remains open.
 
-| Area | Workflows |
+The example is for training, not installation. A completion mark records a task, not electrical verification or approval.
+
+## What the Android app covers
+
+| Task | What you can do |
 | --- | --- |
-| Assembly | Start from a cabinet type and revision. Follow stages, check the parts list, record installation, undo marks and review shift progress. |
-| Wiring | Find exact contacts and trace far ends. Work through a conductor queue, record each endpoint separately, and capture measurements and discrepancies. |
-| Digital twin | Inspect cabinet and connector models, isolate assemblies, find devices on the 2D layout and open linked item cards. Import compatible model packages. |
-| Labeling and records | Prepare and review marker jobs, export label tables, and open the equipment passport, assembly documents and supervisor reports. Supported document formats include PDF, DOCX and XLSX. |
-| Verification and acceptance | Compare source and observed values, record notes and evidence photos, capture serial numbers and review acceptance blockers. |
-| Local data | Import CSV tables and versioned type packages, preserve row references, review revisions, and create portable backups with attached evidence. |
+| Assemble a cabinet | Follow the route, check parts and quantities, record installation and undo a mark. |
+| Trace conductors | Search by contact, follow both ends, step through a work queue and record measured lengths or discrepancies. |
+| Locate equipment | Use the 2D layout, inspect the enclosure, or import compatible 3D packages for your own data. |
+| Prepare labels | Review jobs, export labels as CSV and run optional ProMark T-1000 USB diagnostics. A successful transfer does not confirm printing or cutting. |
+| Hand over work | Review open issues, serial numbers and evidence, then export records and reports. |
+| Maintain a revision | Preview imports and changes; make a backup before updating a working copy. |
 
-The ProMark T-1000 workflow supports USB diagnostics and prepared label jobs. This release's USB behavior is covered by software tests. Physical printing and cutting require verification on the hardware.
+For imports and backups, enable **Menu → Application settings → Engineering mode**. With a cabinet open, choose **Menu → More**. See [Data formats](docs/FILE_FORMATS.md) for what each file contains.
 
-## Build from source
+## Build the Android app
 
-Use JDK 17, Android SDK Platform 35 and Android SDK Build Tools 34.0.0.
+Use JDK 17, Android SDK Platform 35 and Build Tools 34.0.0. Set `ANDROID_HOME` to your SDK directory. The first build downloads dependencies. Run from the repository root:
 
 ```sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-python3 tools/build_training_data.py --check
+./gradlew --no-daemon :app:assembleDebug
 ```
 
-On Windows use `gradlew.bat`. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Run the training-data script without `--check` to regenerate the cabinet and 3D assets.
+On Windows use `.\gradlew.bat` instead of `./gradlew`. Install `app/build/outputs/apk/debug/app-debug.apk` on an Android 8.0+ test device or emulator. This is a **debug build**, not a production-signed release. [Installation, test commands and expected results](docs/VERIFY.md) include a check for the exact application ID.
 
 ## Browser demo
 
-The [portable wiring demo](web/index.html) covers endpoint marks, spare sleeves, measurements and local backups. Open the single-file build from [Releases](https://github.com/kuznecovjr001-art/wiring-workbench/releases) in a browser with JavaScript enabled, or build it locally.
+The browser tool is a separate, wiring-only example. It uses a seven-row fictional pump panel, **not** the Android cabinet. With Python 3.11 or newer:
 
 ```sh
 python3 tools/build_portable.py --output build/wiring-workbench.html
-node --test web/workbench-model.test.cjs
 ```
 
-## Contribute
+Open `build/wiring-workbench.html` in a browser with JavaScript enabled. Search for `W-101` to trace `J1:1` to `TB1:3`. Use **Save work · JSON** before closing the file: local browser storage may not persist. Browser JSON is not an Android backup.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development and review. Use fictional data in public issues and pull requests. Report security issues through [SECURITY.md](SECURITY.md).
+## Data and contributions
 
-Electromontazh is maintained by Ilya Pakhmutov. Source code and original training assets are available under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and [third-party notices](app/src/main/assets/licenses/THIRD_PARTY.txt) for bundled components.
+The Android app does not request Internet access. Exported files, including portable HTML, may contain readable project data. Use fictional examples in public reports and pull requests. Never attach a real work copy, equipment records or personal details.
+
+See [Contributing](CONTRIBUTING.md), [Security reporting](SECURITY.md) and the [changelog](CHANGELOG.md).
+
+**© 2026 Ilya Mikhailovich Pakhmutov.** The source code and original training assets are available under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and [third-party notices](app/src/main/assets/licenses/THIRD_PARTY.txt) for bundled components.

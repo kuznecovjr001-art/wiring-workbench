@@ -33,3 +33,19 @@ test('exported spreadsheet cells quote delimiters and protect formula-like notes
     assert.equal(model.reportCell('A,B'), '"A,B"');
     assert.equal(model.reportCell('=2+2'), '"\'=2+2"');
 });
+
+test('contact search accepts display spacing and does not match adjacent pins', () => {
+    const row = {...rows[0], from_pin: '1', to_pin: '3', core: 'W-101'};
+    const contact = model.searchTerm(' j1 : 1 ');
+    assert.ok(model.matchesRow(row, '', contact));
+    assert.ok(model.matchesRow(row, '', model.searchTerm('TB1:3')));
+    assert.equal(model.matchesRow({...row, from_pin: '10'}, '', contact), false);
+    assert.equal(model.matchesRow({...row, from_point: 'J11'}, '', contact), false);
+    assert.ok(model.matchesRow(row, '', 'w-10'));
+    assert.ok(model.matchesRow(row, 'Check this contact', 'check'));
+});
+
+test('progress separates total operations from the filtered row count', () => {
+    assert.equal(model.progressText(1, 13, 1), '1 of 13 operations complete · 1 row');
+    assert.equal(model.progressText(0, 1, 0), '0 of 1 operation complete · 0 rows');
+});

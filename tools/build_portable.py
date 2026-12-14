@@ -3,6 +3,7 @@
 import argparse
 import csv
 import hashlib
+from html import escape
 import io
 import json
 from pathlib import Path
@@ -50,6 +51,11 @@ def build(source, title):
     html = (WEB / "index.html").read_text(encoding="utf-8")
     css = (WEB / "workbench.css").read_text(encoding="utf-8")
     js = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("workbench-model.js", "workbench.js"))
+    # Keep notices readable without a connection. Add untrusted CSV data last so
+    # a matching placeholder inside a note cannot alter the generated document.
+    for name in ("NOTICE", "LICENSE"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        html = html.replace(f"<!-- {name} -->", escape(text, quote=False))
     return html.replace("/* CSS */", css).replace("/* APP */", js).replace("/* DATA */", dataset)
 
 

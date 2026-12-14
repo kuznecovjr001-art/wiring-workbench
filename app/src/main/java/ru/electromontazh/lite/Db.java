@@ -97,14 +97,14 @@ final class Db extends SQLiteOpenHelper {
             v = d.getVersion();
             if (v > 0 && v < VERSION) try (Cursor c = d.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null)) {
                 if (!c.moveToFirst() || c.getInt(0) != 0)
-                    return "Base occupied. Close the application and repeat the update.";
+                    return "Database busy. Close the app and retry the update.";
             } // the whole base in one file
-        } catch (RuntimeException e) { return "Could not check the base before opening. Save the raw data and repeat the launch."; }
-        if (v > VERSION) return "Database recorded in a more new version of the application (scheme " + v + ", that's the version that knows " + VERSION + ").\n\n"
-                + "Data is intact. Set up the latest version of \"Electromontage Lite\" - work will continue from the same location.";
+        } catch (RuntimeException e) { return "Could not check the database. Keep your original data and restart the app."; }
+        if (v > VERSION) return "This database needs a newer app (schema " + v + ", supported up to " + VERSION + ").\n\n"
+                + "No data was changed. Install a compatible version of Electromontazh to continue.";
         if (v > 0 && v < VERSION) {
             java.io.File dir = new java.io.File(ctx.getFilesDir(), "autobackup");
-            String failure = "Could not save base before updating. Clear space and restart application. Update stopped.";
+            String failure = "Update stopped: could not back up the database. Free up space and restart the app.";
             if (!dir.isDirectory() && !dir.mkdirs()) return failure;
             java.io.File copy = new java.io.File(dir, "db-v" + v + "-before-v" + VERSION + "-" + System.currentTimeMillis() + ".db");
             try {
@@ -201,7 +201,7 @@ final class Db extends SQLiteOpenHelper {
 
     /** Records an acceptance or its revoke; the caller has checked there is nothing blocking ({@link Acceptance#reasons}). */
     long addAcceptance(long cabinet, boolean accepted, String note, String snapshot) {
-        if (actor.trim().isEmpty()) throw new IllegalArgumentException("Select the person to perform the check-in-in-chief.");
+        if (actor.trim().isEmpty()) throw new IllegalArgumentException("Select a technician on the cabinet dashboard before recording acceptance.");
         ContentValues cv = new ContentValues();
         cv.put("cabinet_id", cabinet); cv.put("at", System.currentTimeMillis()); cv.put("actor", actor.trim());
         cv.put("action", accepted ? "accepted" : "revoked"); cv.put("note", note == null ? "" : note.trim()); cv.put("snapshot", snapshot == null ? "" : snapshot);
@@ -437,11 +437,11 @@ final class Db extends SQLiteOpenHelper {
         d.beginTransaction();
         try {
             ContentValues w = one("wires", wire);
-            if (w == null || w.getAsLong("cabinet_id") != cabinet) return "Connection from another panel";
+            if (w == null || w.getAsLong("cabinet_id") != cabinet) return "This connection does not belong to the current cabinet.";
             if (FieldRecords.hasRecord(w)) return FieldRecords.REMOVE_NOTICE;
-            if (Db.state(w).done() > 0) return "The wire has the installation marks, first take them off.";
+            if (Db.state(w).done() > 0) return "Clear the progress marks before removing this conductor.";
             if (android.database.DatabaseUtils.queryNumEntries(d, "mark_log", "wire_id=?", new String[]{"" + wire}) > 0)
-                return "There's a record of marks on the wire, the removal would erase it.";
+                return "Cannot remove this conductor because its progress history would be lost.";
             journal(d, cabinet, "wires", wireKey(w), "row", designation(w) + " · " + endText(w, true) + " → " + endText(w, false), "", "Hand-held", "", "owner");
             d.delete("wires", "id=?", new String[]{"" + wire});
             d.setTransactionSuccessful();
@@ -527,11 +527,11 @@ final class Db extends SQLiteOpenHelper {
             if (shownCabinet!=null && !shownCabinet.equals(DisplayedMark.cabinetId(one("cabinets",cabinet))))
                 return false;
             if (w==null || w.getAsLong("cabinet_id")!=cabinet)
-                throw new IllegalArgumentException("Connection from another panel");
+                throw new IllegalArgumentException("This connection does not belong to the current cabinet.");
             Wiring.State st = state(w);
             // an end without a device in the table has nothing to connect: no mark can say it was done
             if (on && ("done_a".equals(field) && !st.needA || "done_b".equals(field) && !st.needB || "sleeve_done".equals(field) && !st.needSleeve || "sleeve_b_done".equals(field) && !st.needSleeve2))
-                throw new IllegalArgumentException("This end has no device in the table — nothing to celebrate");
+                throw new IllegalArgumentException("Cannot mark this end: the wiring table lists no device.");
             boolean old=b(w,field);
             if (old==on) { d.setTransactionSuccessful(); return true; }
             set("wires",wire,field,on?1:0);
@@ -627,12 +627,12 @@ final class Db extends SQLiteOpenHelper {
                 throw new IllegalStateException("The cabinet data have changed. Check the last entry in the log.");
             boolean old = b(e, "old_value"), now = b(e, "new_value");
             Long wire = e.getAsLong("wire_id");
-            if (wire == null && s(e, "object_code").isEmpty()) throw new IllegalStateException("The wire of this mark is not in the new version of the package; the mark is not retraceable.");
+            if (wire == null && s(e, "object_code").isEmpty()) throw new IllegalStateException("Cannot undo this mark: the conductor is missing from the current revision.");
             // bringing a mark back onto an end that was readdressed (or lost its device) after the mark would mark an end
             // nobody connected (QA 26.10.2026): refused, the fitter marks the new end himself
             if (wire!=null && (old || s(e,"field").startsWith("sleeve"))
                     && endChangedSince(cabinet,wire,e))
-                throw new IllegalStateException("After this mark, the end of the wire is modified; the mark is not retreaded. Check the new end again.");
+                throw new IllegalStateException("Cannot undo this mark: the endpoint changed. Verify the current contact.");
             if (wire != null) {
                 String field=s(e,"field");
                 ContentValues row=one("wires",wire);
@@ -686,7 +686,7 @@ final class Db extends SQLiteOpenHelper {
     long saveErrorReport(long cabinet, long wireId, String note) throws JSONException {
         if (note == null || note.trim().isEmpty()) throw new IllegalArgumentException("Describe the error");
         ContentValues wire = one("wires", wireId);
-        if (wire == null || wire.getAsLong("cabinet_id") != cabinet) throw new IllegalArgumentException("Connection from another panel");
+        if (wire == null || wire.getAsLong("cabinet_id") != cabinet) throw new IllegalArgumentException("This connection does not belong to the current cabinet.");
         JSONObject snapshot = new JSONObject();
         for (String key : wire.keySet()) snapshot.put(key, wire.get(key));
         ContentValues cv = new ContentValues(); cv.put("cabinet_id", cabinet); cv.put("wire_id", wireId);
@@ -697,7 +697,7 @@ final class Db extends SQLiteOpenHelper {
     /** A photo to a remark (picked by the system, already copied into the app folder); a full copy carries it. */
     void setReportPhoto(long cabinet, long report, String path, String mime) {
         ContentValues r = one("error_reports", report);
-        if (r == null || r.getAsLong("cabinet_id") != cabinet) throw new IllegalArgumentException("Comment from another cabinet");
+        if (r == null || r.getAsLong("cabinet_id") != cabinet) throw new IllegalArgumentException("This note does not belong to the current cabinet.");
         ContentValues cv = new ContentValues(); cv.put("photo", path); cv.put("photo_mime", mime);
         getWritableDatabase().update("error_reports", cv, "id=?", new String[]{"" + report});
     }
@@ -705,7 +705,7 @@ final class Db extends SQLiteOpenHelper {
     /** Closes (or reopens) a remark; the remark itself is never deleted. */
     void resolveReport(long cabinet, long report, boolean resolved) {
         ContentValues r = one("error_reports", report);
-        if (r == null || r.getAsLong("cabinet_id") != cabinet) throw new IllegalArgumentException("Comment from another cabinet");
+        if (r == null || r.getAsLong("cabinet_id") != cabinet) throw new IllegalArgumentException("This note does not belong to the current cabinet.");
         set("error_reports", report, "resolved_at", resolved ? System.currentTimeMillis() : 0);
     }
 
@@ -995,7 +995,7 @@ final class Db extends SQLiteOpenHelper {
         try {
             Map<String, String> old = new HashMap<>();
             try (Cursor c = d.rawQuery("SELECT * FROM " + table + " WHERE id=?", new String[]{"" + id})) {
-                if (!c.moveToFirst()) throw new IllegalStateException("Record deleted. Reset screen.");
+                if (!c.moveToFirst()) throw new IllegalStateException("This record was deleted. Reopen this screen.");
                 for (int i = 0; i < c.getColumnCount(); i++) old.put(c.getColumnName(i), c.getString(i));
             }
             ContentValues set = new ContentValues(cv);
@@ -1145,7 +1145,7 @@ final class Db extends SQLiteOpenHelper {
             // A migrated child can predate its parent. Link after ALL nodes exist.
             for (long[] link : parents) {
                 Long parent = nodes.get(link[1]);
-                if (parent == null) throw new IllegalStateException("The hub refers to another cabinet.");
+                if (parent == null) throw new IllegalStateException("This assembly belongs to another cabinet.");
                 set("assemblies", link[0], "parent_id", parent);
             }
             for (ContentValues p : rows("parts", "cabinet_id=?", new String[]{"" + source}, "id", null)) {
@@ -1372,7 +1372,7 @@ final class Db extends SQLiteOpenHelper {
 
     void setQty(long part, String field, double value) {
         if (!"received".equals(field) && !"mounted".equals(field)) throw new IllegalArgumentException(field);
-        if (value < 0 || Double.isNaN(value) || Double.isInfinite(value)) throw new IllegalArgumentException("No negative quantity");
+        if (value < 0 || Double.isNaN(value) || Double.isInfinite(value)) throw new IllegalArgumentException("Enter a finite, non-negative quantity.");
         set("parts", part, field, value);
     }
 
@@ -1609,7 +1609,7 @@ final class Db extends SQLiteOpenHelper {
         try {
             if (!preview.uuid.equals(s(one("cabinets", preview.cabinet), "instance_uuid"))
                     || !preview.before.equals(existing(preview.cabinet, preview.plan.parsed.type)))
-                throw new IllegalStateException("Data changed after the file checks. Repeat import.");
+                throw new IllegalStateException("The data changed after the preview. Review the import again.");
             Outcome result = applyImportInTransaction(d, preview.cabinet, preview.plan, update, preview.file);
             d.setTransactionSuccessful();
             return result;
@@ -1636,8 +1636,8 @@ final class Db extends SQLiteOpenHelper {
         d.beginTransaction();
         try {
             // audit 21.10: montage marks on the composition are work too — a new revision must not mix into them
-            if(requireEmpty)for(ContentValues p:allParts(cabinet))if(d(p,"mounted")>0)throw new IllegalStateException("The controls are already attached to this cabinet. Create a new copy of the cabinet for the new version: the marks will remain in the old one.");
-            if(requireEmpty&&!wires(cabinet).isEmpty())throw new IllegalStateException("This cabinet already has connections. Create a new copy of the x: old marks will remain unchanged.");
+            if(requireEmpty)for(ContentValues p:allParts(cabinet))if(d(p,"mounted")>0)throw new IllegalStateException("This cabinet already has installed parts. Use a separate cabinet for this revision to keep existing progress.");
+            if(requireEmpty&&!wires(cabinet).isEmpty())throw new IllegalStateException("This cabinet already has connections. Use a separate cabinet to keep existing progress.");
             Outcome a = applyImportInTransaction(d, cabinet, partsPlan, false, partsFile);
             Outcome b = applyImportInTransaction(d, cabinet, wiresPlan, false, wiresFile);
             d.setTransactionSuccessful();
@@ -1654,7 +1654,7 @@ final class Db extends SQLiteOpenHelper {
                 String revision=s(current,"revision_code");
                 for(ImportModel.Row row:plan.parsed.rows) if(FactoryRevision.rowKey(row.key)
                         && !FactoryRevision.csvKey(row.key).startsWith("W|"+revision+"|"))
-                    throw new IllegalStateException("Another factory version. Select a separate copy of the cabinet.");
+                    throw new IllegalStateException("This wiring revision differs from the current one. Use a separate cabinet.");
             }
             boolean incomingExcel=false,incomingOther=false;
             for(ImportModel.Row row:plan.parsed.rows)if(row.key.startsWith("W|REV1|EXCEL|"))incomingExcel=true;else incomingOther=true;
@@ -1670,7 +1670,7 @@ final class Db extends SQLiteOpenHelper {
             int order = passport(cabinet).size();
             Map<String, Map<String, String>> stored = existing(cabinet, type);
             for (ImportModel.Row r : plan.added) {
-                if (stored.containsKey(r.key)) throw new IllegalStateException("Data changed after the file checks. Repeat import.");
+                if (stored.containsKey(r.key)) throw new IllegalStateException("The data changed after the preview. Review the import again.");
                 ContentValues cv = content(type, r, null);
                 cv.put("cabinet_id", cabinet); cv.put("source_key", r.key); cv.put("verify", r.get("verify"));
                 cv.put("source_file", fileName); cv.put("source_row", r.line);
@@ -1691,7 +1691,7 @@ final class Db extends SQLiteOpenHelper {
             if (updateChanged) {
                 for (ImportModel.Row r : plan.changed) {
                     Map<String, String> old = stored.get(r.key);
-                    if (old == null) throw new IllegalStateException("Data changed after the file checks. Repeat import.");
+                    if (old == null) throw new IllegalStateException("The data changed after the preview. Review the import again.");
                     ContentValues cv = content(type, r, r.changed);
                     if (r.changed.contains("verify")) cv.put("verify", r.get("verify"));
                     cv.put("source_file", fileName); cv.put("source_row", r.line);
@@ -1766,7 +1766,7 @@ final class Db extends SQLiteOpenHelper {
         SQLiteDatabase d = getWritableDatabase();
         ContentValues w = null;
         for (ContentValues x : rows("wires", "cabinet_id=? AND source_key=?", new String[]{"" + cabinet, oldKey}, null, null)) w = x;
-        if (w == null) throw new IllegalStateException("Data changed after the file checks. Repeat import.");
+        if (w == null) throw new IllegalStateException("The data changed after the preview. Review the import again.");
         Map<String, String> old = new HashMap<>();
         for (String k : w.keySet()) old.put(k, s(w, k));
         ContentValues cv = content(ImportModel.WIRES, r, null);
@@ -1931,10 +1931,10 @@ final class Db extends SQLiteOpenHelper {
             }
         }
         if (files.size() > MAX_ZIP_PHOTOS)
-            throw new java.io.IOException("More in copies " + MAX_ZIP_PHOTOS + " photo. File not created.");
+            throw new java.io.IOException("Backup not created. The photo limit is " + MAX_ZIP_PHOTOS + ".");
         root.put("photo_files", manifest); root.put("photo_missing", missing);
         byte[] rows = root.toString(1).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        if (rows.length > MAX_ROWS_BYTES) throw new java.io.IOException("More data " + (MAX_ROWS_BYTES >> 20) + " MB — A copy not created");
+        if (rows.length > MAX_ROWS_BYTES) throw new java.io.IOException("Backup not created. Record data exceeds " + (MAX_ROWS_BYTES >> 20) + " MB.");
         try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(out)) {
             zip.putNextEntry(new java.util.zip.ZipEntry(ZIP_ROWS)); zip.write(rows); zip.closeEntry();
             BackupTypes.write(app, packages, zip);
@@ -1948,7 +1948,7 @@ final class Db extends SQLiteOpenHelper {
                 }
                 zip.closeEntry();
                 if (!Photos.hex(md.digest()).equals(manifest.getJSONObject(i).getString("sha256")))
-                    throw new java.io.IOException("Photo " + name + " changed during copying - not created");
+                    throw new java.io.IOException("Photo " + name + " changed while backing up. The backup is incomplete.");
             }
         }
         r.photos = files.size();
@@ -1976,11 +1976,11 @@ final class Db extends SQLiteOpenHelper {
     /** Rows of a ZIP copy — its first entry, size-capped; nothing is written. */
     static String zipRows(java.util.zip.ZipInputStream zip) throws java.io.IOException {
         java.util.zip.ZipEntry e = zip.getNextEntry();
-        if (e == null || !ZIP_ROWS.equals(e.getName())) throw new java.io.IOException("This is not a backup copy of \"Lit Electronics\"»");
+        if (e == null || !ZIP_ROWS.equals(e.getName())) throw new java.io.IOException("This ZIP is not an Electromontazh backup.");
         java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
         byte[] buf = new byte[65536];
         for (int n; (n = zip.read(buf)) > 0; ) {
-            if (b.size() + n > MAX_ROWS_BYTES) throw new java.io.IOException("The copies are bigger " + (MAX_ROWS_BYTES >> 20) + " MB");
+            if (b.size() + n > MAX_ROWS_BYTES) throw new java.io.IOException("Backup records exceed " + (MAX_ROWS_BYTES >> 20) + " MB");
             b.write(buf, 0, n);
         }
         return b.toString("UTF-8");
@@ -2009,17 +2009,17 @@ final class Db extends SQLiteOpenHelper {
         try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(in)) {
             String actual = zipRows(zip);
             if (preview != null && !preview.equals(actual))
-                throw new java.io.IOException("File changed after checking. Select a copy again.");
+                throw new java.io.IOException("The file changed after the preview. Select the backup again.");
             JSONObject root = checkBackup(actual);
             try (BackupTypes.Restore types = new BackupTypes.Restore(app, root)) {
                 JSONArray list = root.optJSONArray("photo_files");
                 Map<String, JSONObject> expected = new HashMap<>();
                 for (int i = 0; list != null && i < list.length(); i++) {
                     JSONObject p = list.getJSONObject(i);
-                    if (!Photos.safeName(p.optString("name")) || expected.put(p.getString("name"), p) != null) throw new JSONException("Copy damaged: invalid photo name");
+                    if (!Photos.safeName(p.optString("name")) || expected.put(p.getString("name"), p) != null) throw new JSONException("Invalid backup: duplicate or invalid photo name.");
                 }
-                if (expected.size() > MAX_ZIP_PHOTOS) throw new JSONException("Too many photo copies " + MAX_ZIP_PHOTOS);
-                if (!expected.isEmpty() && !photos.exists() && !photos.mkdirs()) throw new java.io.IOException("No room for photo");
+                if (expected.size() > MAX_ZIP_PHOTOS) throw new JSONException("Backup exceeds the photo limit of " + MAX_ZIP_PHOTOS);
+                if (!expected.isEmpty() && !photos.exists() && !photos.mkdirs()) throw new java.io.IOException("Could not create the photo folder.");
                 Map<String, String> paths = new HashMap<>();
                 for (java.util.zip.ZipEntry e; (e = zip.getNextEntry()) != null; ) {
                     if (e.getName().startsWith(BackupTypes.PREFIX)) {
@@ -2027,10 +2027,10 @@ final class Db extends SQLiteOpenHelper {
                     }
                     String name = e.getName().startsWith(ZIP_PHOTOS) ? e.getName().substring(ZIP_PHOTOS.length()) : "";
                     JSONObject p = expected.get(name);
-                    if (p == null || paths.containsKey(name)) throw new JSONException("Copy damaged: extra file " + e.getName());
+                    if (p == null || paths.containsKey(name)) throw new JSONException("Invalid backup: unexpected or duplicate file " + e.getName());
                     paths.put(name, savePhoto(zip, p, photos));
                 }
-                for (String name : expected.keySet()) if (!paths.containsKey(name)) throw new JSONException("Copy damaged: no photo " + name);
+                for (String name : expected.keySet()) if (!paths.containsKey(name)) throw new JSONException("Invalid backup: missing photo " + name);
                 // Imports take the database lock before TypeStore; use that same order to avoid inversion.
                 SQLiteDatabase d = getWritableDatabase();
                 d.beginTransactionNonExclusive();
@@ -2057,7 +2057,7 @@ final class Db extends SQLiteOpenHelper {
     private static String savePhoto(java.io.InputStream in, JSONObject p, java.io.File dir) throws java.io.IOException, JSONException {
         String name = p.getString("name");
         long size = p.optLong("size", -1);
-        if (size < 0 || size > Photos.MAX_BYTES) throw new JSONException("Copy damaged: Photo size " + name);
+        if (size < 0 || size > Photos.MAX_BYTES) throw new JSONException("Invalid backup: unsupported photo size for " + name);
         java.io.File tmp = java.io.File.createTempFile("restore-", ".part", dir);
         try {
             java.security.MessageDigest md = Photos.sha();
@@ -2065,12 +2065,12 @@ final class Db extends SQLiteOpenHelper {
             try (java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
                 for (int n; (n = in.read(buf)) > 0; ) {
                     total += n;
-                    if (total > size) throw new JSONException("Copy damaged: photo " + name + " more than");
+                    if (total > size) throw new JSONException("Invalid backup: photo " + name + " exceeds its declared size.");
                     md.update(buf, 0, n); out.write(buf, 0, n);
                 }
             }
             String digest=Photos.hex(md.digest());
-            if (total!=size || !digest.equals(p.optString("sha256"))) throw new JSONException("Copy damaged: size or reference amount of photo " + name);
+            if (total!=size || !digest.equals(p.optString("sha256"))) throw new JSONException("Invalid backup: size or checksum mismatch for photo " + name);
             String[] checked=Photos.check(tmp);
             if (!digest.equals(checked[0])) throw new java.io.IOException("Could not check photo "+name);
             return Photos.install(tmp,dir,name,digest,checked[1]);
@@ -2087,19 +2087,19 @@ final class Db extends SQLiteOpenHelper {
         Map<String, String> out = new HashMap<>();
         JSONArray arr = root.optJSONArray("photos");
         if (arr == null || dir == null) return out;
-        if (arr.length()>MAX_PHOTOS) throw new JSONException("Too many photo copies.");
-        if (!dir.exists() && !dir.mkdirs()) throw new JSONException("No room for photo");
+        if (arr.length()>MAX_PHOTOS) throw new JSONException("The backup contains too many photos.");
+        if (!dir.exists() && !dir.mkdirs()) throw new JSONException("Could not create the photo folder.");
         for (int i = 0; i < arr.length(); i++) {
             JSONObject p = arr.getJSONObject(i);
             String name = p.getString("name");
-            if (!Photos.safeName(name) || out.containsKey(name)) throw new JSONException("Copy damaged: invalid photo name");
+            if (!Photos.safeName(name) || out.containsKey(name)) throw new JSONException("Invalid backup: duplicate or invalid photo name.");
             byte[] b;
             String encoded=p.getString("data");
-            if(encoded.length()>4L*((Photos.MAX_BYTES+2L)/3))throw new JSONException("Photo's too big: "+name);
-            try { b = java.util.Base64.getDecoder().decode(encoded); } catch (IllegalArgumentException e) { throw new JSONException("Copy damaged: photo " + name); }
+            if(encoded.length()>4L*((Photos.MAX_BYTES+2L)/3))throw new JSONException("Photo exceeds the size limit: "+name);
+            try { b = java.util.Base64.getDecoder().decode(encoded); } catch (IllegalArgumentException e) { throw new JSONException("Invalid backup: invalid photo data for " + name); }
             if(!p.has("size"))p.put("size",b.length);
             try { out.put(name,savePhoto(new java.io.ByteArrayInputStream(b),p,dir)); }
-            catch(java.io.IOException e) {throw new JSONException("Photo not recorded: "+e.getMessage());}
+            catch(java.io.IOException e) {throw new JSONException("Could not save photo: "+e.getMessage());}
         }
         return out;
     }
@@ -2111,16 +2111,16 @@ final class Db extends SQLiteOpenHelper {
         int version = root.optInt("version");
         String types = root.has("type_packages_version")
                 ? "\nType packages: " + root.getJSONArray("type_packages").length()
-                : "\nPackages of types not included. Transfers may require initial packages/catalogues with routes and documents.";
+                : "\nType packages not included. Routes and documents may require the original packages.";
         JSONArray absent = root.optJSONArray("type_missing");
-        for (int i = 0; absent != null && i < absent.length(); i++) types += "\nIN-FALL COUPLE: " + absent.getString(i);
-        return "Version format " + version + ": cabinet " + root.getJSONArray("cabinets").length()
-                + ", positions of the composition " + root.getJSONArray("parts").length()
-                + ", compounds " + root.getJSONArray("wires").length()
-                + (version >= 2 ? ", passport positions " + root.getJSONArray("passport_items").length() : "")
-                + (root.has("photo_files") ? ", photo " + root.getJSONArray("photo_files").length() : root.has("photos") ? ", photo " + root.getJSONArray("photos").length() : "")
+        for (int i = 0; absent != null && i < absent.length(); i++) types += "\nMissing type package: " + absent.getString(i);
+        return "Backup format " + version + "\nCabinets: " + root.getJSONArray("cabinets").length()
+                + " · parts: " + root.getJSONArray("parts").length()
+                + " · connections: " + root.getJSONArray("wires").length()
+                + (version >= 2 ? " · passport items: " + root.getJSONArray("passport_items").length() : "")
+                + (root.has("photo_files") ? " · photos: " + root.getJSONArray("photo_files").length() : root.has("photos") ? " · photos: " + root.getJSONArray("photos").length() : "")
                 + (root.optJSONArray("photo_missing") != null && root.getJSONArray("photo_missing").length() > 0
-                    ? "\nCOUPIUM SELECTED: No photo was included in the creation — " + root.getJSONArray("photo_missing").length() : "") + types;
+                    ? "\nIncomplete backup · missing photos: " + root.getJSONArray("photo_missing").length() : "") + types;
     }
 
     /** On this device, before confirmation: exact missing dependencies of a legacy rows-only copy. */
@@ -2139,9 +2139,9 @@ final class Db extends SQLiteOpenHelper {
         JSONObject root = new JSONObject(json);
         int version = root.optInt("version");
         if (!FORMAT.equals(root.optString("format")) || version < 1 || version > VERSION)
-            throw new JSONException("It's not a backup copy of \"Electromontage Lite\" or it's created by a newer version of the application.");
+            throw new JSONException("This is not a supported Electromontazh backup. It may require a newer app version.");
         for (String table : backupTables(version))
-            if (!(root.opt(table) instanceof JSONArray)) throw new JSONException("No table in the copy: " + table);
+            if (!(root.opt(table) instanceof JSONArray)) throw new JSONException("Missing backup table: " + table);
         BackupIntegrity.check(root,backupTables(version));
         return root;
     }
@@ -2162,7 +2162,7 @@ final class Db extends SQLiteOpenHelper {
         JSONObject root = checkBackup(json);
         if (root.has("photo_files") || root.has("type_packages_version") || root.has("type_packages")
                 || root.has("type_dependencies"))
-            throw new JSONException("This is part of the archive. Select the entire ZIP source to save photos and type packages.");
+            throw new JSONException("This file is part of a backup. Select the original ZIP to restore photos and type packages.");
         return root;
     }
 
@@ -2229,12 +2229,12 @@ final class Db extends SQLiteOpenHelper {
             if (version < 6) backfillTypes(d);
             if (version < 18) typeless(d); // a copy of an earlier version: its cabinets without a type are 26355
             try (Cursor c = d.rawQuery("PRAGMA foreign_key_check", null)) {
-                if (c.moveToFirst()) throw new JSONException("Copy damaged: communication broken in table " + c.getString(0));
+                if (c.moveToFirst()) throw new JSONException("Invalid backup: broken reference in table " + c.getString(0));
             }
             validateOwnership(d);
             d.setTransactionSuccessful();
         } catch (RuntimeException e) {
-            throw new JSONException("Copy not restored, current data stored: " + e.getMessage());
+            throw new JSONException("Restore failed. Existing data was preserved: " + e.getMessage());
         } finally { d.endTransaction(); }
         return new ArrayList<>(missing);
     }
@@ -2259,11 +2259,11 @@ final class Db extends SQLiteOpenHelper {
                 "SELECT f.id FROM field_checks f JOIN wires w ON w.id=f.wire_id WHERE f.cabinet_id<>w.cabinet_id"
         };
         for (String sql : checks) try (Cursor c = d.rawQuery(sql, null)) {
-            if (c.moveToFirst()) throw new JSONException("Copy damaged: link to another copy of the cabinet");
+            if (c.moveToFirst()) throw new JSONException("Invalid backup: a record refers to a different cabinet.");
         }
         try(Cursor c=d.rawQuery("SELECT note,snapshot_json FROM error_reports",null)) {
             while(c.moveToNext()) {
-                if(c.getString(0).trim().isEmpty())throw new JSONException("Copy damaged: empty error remark");
+                if(c.getString(0).trim().isEmpty())throw new JSONException("Invalid backup: missing discrepancy description.");
                 new JSONObject(c.getString(1));
             }
         }
@@ -2275,7 +2275,7 @@ final class Db extends SQLiteOpenHelper {
             Set<Long> seen = new HashSet<>();
             Long current = start;
             while (current != null) {
-                if (!seen.add(current)) throw new JSONException("Copy damaged: cycle of input nodes");
+                if (!seen.add(current)) throw new JSONException("Invalid backup: circular assembly reference.");
                 current = parents.get(current);
             }
         }

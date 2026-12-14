@@ -61,7 +61,7 @@ final class UdxModelManifest {
             x.unit = c.optString("unit"); x.geometryStatus = c.getString("geometryStatus"); x.bomStatus = c.optString("bomStatus");
             x.quantity = c.getDouble("quantity"); x.sceneNodes = c.getInt("sceneNodes"); x.notInScene = c.optInt("notInScene");
             if (x.pos.trim().isEmpty() || visible.put(x.pos,0)!=null)
-                throw new JSONException("Repeat or pass the position in the breakup");
+                throw new JSONException("Missing or duplicate connector position");
             if (!Double.isFinite(x.quantity) || x.quantity<=0 || x.sceneNodes<0 || x.notInScene<0
                     || x.sceneNodes!=c.getDouble("sceneNodes") || x.notInScene!=c.optDouble("notInScene",0))
                 throw new JSONException("Incorrect quantity for item "+x.pos);
@@ -73,15 +73,15 @@ final class UdxModelManifest {
             x.name = n.getString("node"); x.pos = n.optString("pos"); x.group = n.getString("group");
             x.slot = n.optString("slot"); x.placement = n.optString("placement");
             if (x.name.trim().isEmpty() || m.nodes.put(x.name,x)!=null)
-                throw new JSONException("The model part name is missing or repeated");
+                throw new JSONException("Missing or duplicate model part name");
             if (x.pos.isEmpty()) continue;
-            if (!visible.containsKey(x.pos)) throw new JSONException("The detail refers to the missing entry "+x.pos);
+            if (!visible.containsKey(x.pos)) throw new JSONException("Part refers to a missing entry: "+x.pos);
             visible.put(x.pos,visible.get(x.pos)+1);
         }
         // Old print sheets have a BOM and rendered views, but no interactive scene index.
         if (!m.nodes.isEmpty() || !"schematic".equals(m.completeness)) {
             for (Component x:m.components) if (x.sceneNodes!=visible.get(x.pos))
-                throw new JSONException("Number of model details not matched the entry description "+x.pos);
+                throw new JSONException("Model part count does not match the parts list for "+x.pos);
         }
         return m;
     }
@@ -104,39 +104,39 @@ final class UdxModelManifest {
     }
 
     String completenessLabel() {
-        return "exact".equals(completeness) ? "accurate" : "partial".equals(completeness) ? "partial"
-                : "blocked_layout".equals(completeness) ? "the composition does not add up - assembly not confirmed" : "scheme";
+        return "exact".equals(completeness) ? "complete" : "partial".equals(completeness) ? "partial"
+                : "blocked_layout".equals(completeness) ? "parts mismatch; layout unconfirmed" : "schematic";
     }
 
     /** Contacts not drawn because the wire table has no pin for them (spares of the kit), per BOM position. */
     static String spareText(int spare) {
-        return spare > 0 ? "without wires in a set: " + spare + " — no scene shown" : "";
+        return spare > 0 ? "Spare contacts: " + spare + " · not shown in 3D" : "";
     }
 
     static String geometryText(String status) {
         switch (status) {
-            case "exact_step": return "geometry from STEP factory";
-            case "provisional_geometry": return "STEG Close Performance — Not Interfaced";
-            case "alias_mesh": return "general model with neighbouring performance (approved by the owner)";
-            case "parametric": return "condition label, location not confirmed photo";
-            case "not_modelled": return "3D not simulated (source material))";
-            case "excluded_owner": return "3D not yet shown (owner &apos; s decision)";
-            case "no_cad": return "c2 manufacturer - not shown in 3D";
-            case "blocked_layout": return "not shown: family not matched to BOM frame";
+            case "exact_step": return "geometry from the source STEP file";
+            case "provisional_geometry": return "provisional geometry from a related variant; fit unverified";
+            case "alias_mesh": return "shared geometry from a related variant";
+            case "parametric": return "illustrative label; position unconfirmed";
+            case "not_modelled": return "not modeled in 3D";
+            case "excluded_owner": return "omitted from this model";
+            case "no_cad": return "no CAD geometry available";
+            case "blocked_layout": return "omitted: part family does not match the listed frame";
             default: return status;
         }
     }
 
     static String placementText(String placement) {
         switch (placement) {
-            case "slot_from_pin_letters": return "figure 1 place in the table of connections";
-            case "slot_not_determined": return "space in the frame undefined by document — shown by";
-            case "tray_cavity_not_mapped": return "Contact position not compared to connection - contacts shown by a row";
-            case "geometric_only": return "Contact position not compared to connection. Nest number not documented. Check output from table.";
-            case "photo_1000039541_side": return "label — side of photo 1000039541";
-            case "beside_position_not_documented": return "undocumented — shown by";
-            case "placement_unverified": return "no photo confirmed.";
-            case "bom_order_unverified": return "The boxes are shown in the order of the rows of the convoy.";
+            case "slot_from_pin_letters": return "slot inferred from pin letters in the connection table";
+            case "slot_not_determined": return "slot not specified; placement is illustrative";
+            case "tray_cavity_not_mapped": return "Contacts are shown in a row. Their positions are not mapped to pins.";
+            case "geometric_only": return "Illustrative position only. The cavity number is not documented. Verify the pin in the table.";
+            case "photo_1000039541_side": return "label side from a reference photo";
+            case "beside_position_not_documented": return "position not documented; shown alongside the assembly";
+            case "placement_unverified": return "placement unverified";
+            case "bom_order_unverified": return "Inserts are shown in parts list order, not verified installation order.";
             default: return "";
         }
     }
@@ -144,9 +144,9 @@ final class UdxModelManifest {
     /** A warning of the export in the assembler's words: what the 3D shows differently from the table. */
     static String warningText(String w) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\S+): termination '(.+)' not a BOM line of this insert, used (.+)$").matcher(w);
-        if (m.matches()) return "Conclusion " + m.group(1) + ": table «" + m.group(2) + "», model shows other contact — «" + m.group(3) + "» (line from table not included)";
-        if (w.startsWith("layout_unverified")) return "The order of the boxes in the frame and their conversion is not confirmed";
-        if (w.startsWith("pin_location_unverified")) return "Which nest each conclusion is not determined: no manufacturer's puncture map";
+        if (m.matches()) return "Pin " + m.group(1) + ": table lists “" + m.group(2) + "”; model shows “" + m.group(3) + "”. The listed termination is unavailable in this model.";
+        if (w.startsWith("layout_unverified")) return "Insert order and orientation are unverified.";
+        if (w.startsWith("pin_location_unverified")) return "No manufacturer pin map is available. Cavity assignments are unverified.";
         return w;
     }
 

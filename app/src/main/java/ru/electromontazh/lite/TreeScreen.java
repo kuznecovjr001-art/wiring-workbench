@@ -97,14 +97,15 @@ final class TreeScreen {
      */
     static ContentValues subAssembly(ContentValues part, List<ContentValues> assemblies) {
         String designation = s(part, "designation"), name = s(part, "name").trim();
-        if (!designation.endsWith("SB")) return null;
-        String code = name.startsWith("Разъём ") ? name.substring(7).trim() : "";
+        if (!designation.endsWith("SB") && !designation.endsWith("СБ")) return null;
+        String code = name.regionMatches(true, 0, "Connector ", 0, 10) ? name.substring(10).trim()
+                : name.startsWith("Разъём ") || name.startsWith("Разъем ") ? name.substring(7).trim() : "";
         ContentValues found = null;
         for (ContentValues n : assemblies) {
             String node = s(n, "name"), label = CabinetWork.panelLabel(node);
             if (Db.id(n) == part.getAsLong("assembly_id")) continue;
             boolean match = node.equals(name) || !code.isEmpty() && (node.equals(code) || node.endsWith("." + code))
-                    || !label.equals(node) && designation.endsWith(".0" + label + "SB");
+                    || !label.equals(node) && (designation.endsWith(".0" + label + "SB") || designation.endsWith(".0" + label + "СБ"));
             if (!match) continue;
             if (found != null) return null;
             found = n;
@@ -159,11 +160,11 @@ final class TreeScreen {
 
     /** Status of a branch: {text, foreground, background}. */
     static Object[] status(Item it) {
-        if (it.total == 0) return new Object[]{"check the document", WARN, WARN_BG};
-        if (it.done == it.total) return new Object[]{"implemented", OK, OK_BG};
+        if (it.total == 0) return new Object[]{"check source", WARN, WARN_BG};
+        if (it.done == it.total) return new Object[]{"complete", OK, OK_BG};
         // started work is shown as such; unverified rows matter before the branch is started
-        if (it.done > 0) return new Object[]{"in the work of the", ACCENT, ACCENT_BG};
-        if (it.unverified > 0) return new Object[]{"check the document", WARN, WARN_BG};
+        if (it.done > 0) return new Object[]{"in progress", ACCENT, ACCENT_BG};
+        if (it.unverified > 0) return new Object[]{"check source", WARN, WARN_BG};
         return new Object[]{"not started", SUB, LINE};
     }
 
@@ -192,7 +193,7 @@ final class TreeScreen {
         Model m = model(a);
         openProduct(a, m);
         a.title(a.content, "Cabinet parts");
-        a.label(a.content, "By product composition (Omega): subassemblies and their positions.");
+        a.label(a.content, "Browse subassemblies and their parts by position.");
         a.space(a.content, 8);
         LinearLayout list = a.col();
         EditText search = WiresScreen.searchField(a, "Find position, designation or subassembly", a.treeSearch, v -> a.treeSearch = v, () -> fill(a, list, m, false));
@@ -251,7 +252,7 @@ final class TreeScreen {
             list.addView(a.text(hits.isEmpty() ? "No matches" : "Convergence: " + hits.size(), 13, SUB, true));
         }
         for (Item root : m.roots) walk(a, list, m, root, 0, compact, forced, hits);
-        if (m.roots.isEmpty()) a.label(list, "The composition is not yet loaded: connect the directory or import the convoy.");
+        if (m.roots.isEmpty()) a.label(list, "No parts list is loaded. Select a catalog entry or import a parts list.");
     }
 
     private static void walk(MainActivity a, LinearLayout list, Model m, Item it, int depth, boolean compact, Set<Item> forced, Set<Item> hits) {
@@ -311,7 +312,7 @@ final class TreeScreen {
             progress.addView(a.bar(it.done,it.total,it.done==it.total && it.total>0?OK:ACCENT),tall?a.lp():a.weight()); body.addView(progress);
         }
         body.setContentDescription(mark + (it.part == null ? "" : (it.node != null ? " · " : " ") + t[0] + (t[1].isEmpty() ? "" : " · " + t[1]))
-                + (status != null ? " · " + status[0] : done ? " · installed" : it.check() ? " · check the document" : ""));
+                + (status != null ? " · " + status[0] : done ? " · installed" : it.check() ? " · check source" : ""));
         body.setBackground(a.press(null, 8));
         String code = t[2];
         if (!code.isEmpty()) body.setOnClickListener(v -> openObject(a, code, compact));

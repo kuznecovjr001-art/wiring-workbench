@@ -20,7 +20,7 @@ final class DeskScreen {
         ContentValues c = a.db.one("cabinets", a.cabinet);
         String type = Db.s(c, "type_code"), rev = Db.s(c, "revision_code"), serial = Db.s(c, "serial");
         // the name is in the header; here only the path to this instance, quietly
-        android.widget.TextView path = a.text("Cabinets › " + (type.isEmpty() ? "no type" : type) + " › revision " + (rev.isEmpty() ? "—" : rev) + " › № " + (serial.isEmpty() ? "unspecified" : serial), 12, MainActivity.SUB, false);
+        android.widget.TextView path = a.text("Cabinets › " + (type.isEmpty() ? "no type" : type) + " › revision " + (rev.isEmpty() ? "—" : rev) + " › " + (serial.isEmpty() ? "No serial number" : "Serial " + serial), 12, MainActivity.SUB, false);
         boolean tight=a.shortWindow() || a.narrowText();
         if (tight) path.setText("Cabinets › "+(type.isEmpty()?"no type":type)+" · "+(rev.isEmpty()?"no revision":rev));
         a.content.addView(path); a.space(a.content,4);
@@ -28,7 +28,7 @@ final class DeskScreen {
         if (routeError != null) { android.widget.TextView e = a.text("⚠ " + routeError + " · use the main work list", 14, MainActivity.WARN, false); e.setBackground(a.shape(MainActivity.WARN_BG, 10)); e.setPadding(a.dp(10), a.dp(8), a.dp(10), a.dp(8)); a.content.addView(e, a.lp()); a.space(a.content, 4); }
         String who = Profiles.current(a);
         if (tight) a.btn(a.content,who.isEmpty()?"Select technician":"Technician · "+who,()->Profiles.pick(a),false);
-        else a.item(a.content,R.drawable.ic_id,"Technician",who.isEmpty()?"Set for activity log":who,()->Profiles.pick(a));
+        else a.item(a.content,R.drawable.ic_id,"Technician",who.isEmpty()?"Select a technician for the activity log":who,()->Profiles.pick(a));
         a.space(a.content, 4);
 
         // Keep the next job in reach without scrolling past two counters on a phone.
@@ -51,15 +51,15 @@ final class DeskScreen {
         a.caption(counters, "Remaining work");
         LinearLayout t1 = a.row(), t2 = a.row();
         progress(a, a.tile(t1, R.drawable.ic_plug_on, Integer.toString(ends - done), "wire ends remaining", Theme.STEEL, () -> MontageScreen.renderRemaining(a)), done, ends, "connected");
-        progress(a, a.tile(t1, R.drawable.ic_tab_nodes, Integer.toString(work.installations - work.installed), "parts awaiting installation", Theme.STEEL, () -> a.openTab("nodes")), work.installed, work.installations, "installed");
+        progress(a, a.tile(t1, R.drawable.ic_tab_nodes, Integer.toString(work.installations - work.installed), "installation tasks remaining", Theme.STEEL, () -> a.openTab("nodes")), work.installed, work.installations, "installed");
         counters.addView(t1, a.lp());
         if (work.special>0) {
             a.space(counters,6);
             a.item(counters,R.drawable.ic_list,"Sleeves and finishing",
-                    "Remaining "+(work.special-work.specialDone)+" of "+work.special,
+                    (work.special-work.specialDone)+" of "+work.special+" remaining",
                     ()->MontageScreen.renderRemaining(a));
         }
-        a.space(counters, 6); a.label(counters, "Progress reflects recorded assembly work.");
+        a.space(counters, 6); a.label(counters, "Progress tracks assembly tasks, not electrical checks or acceptance.");
         // source checks and the layout are the engineer's: the fitter's main screen keeps only his own two counts
         if (MoreScreen.engineering(a)) {
             int check = 0;
@@ -73,10 +73,10 @@ final class DeskScreen {
         stages(a,activeStage);
         today(a);
         long remarks = a.db.remarks(a.cabinet, false), open = a.db.remarks(a.cabinet, true);
-        a.item(a.content, R.drawable.ic_remark, "Notes", remarks == 0 ? "No notes yet. Press and hold a contact or part to add one." : "open " + open + " of " + remarks + " · wires, contacts and parts", () -> WiresScreen.remarks(a));
+        a.item(a.content, R.drawable.ic_remark, "Notes", remarks == 0 ? "No notes yet. Press and hold a contact or part to add one." : open + " of " + remarks + " open · wires, contacts and parts", () -> WiresScreen.remarks(a));
         // acceptance of the whole cabinet: what still blocks it, counted from this instance's data
         List<Acceptance.Reason> block = Acceptance.reasons(a.db, a, a.cabinet);
-        a.item(a.content, R.drawable.ic_box_on, "Cabinet acceptance", a.db.accepted(a.cabinet) ? block.isEmpty() ? "✓ Accepted" : "⚠ Acceptance needs review: " + block.size() : block.isEmpty() ? "Ready for acceptance" : "⚠ Acceptance blocked: " + block.size(), () -> Acceptance.open(a));
+        a.item(a.content, R.drawable.ic_box_on, "Cabinet acceptance", a.db.accepted(a.cabinet) ? block.isEmpty() ? "✓ Accepted" : "Accepted earlier · checks to review: " + block.size() : block.isEmpty() ? "Ready for acceptance" : "Not ready · checks to review: " + block.size(), () -> Acceptance.open(a));
     }
 
     /**
@@ -90,17 +90,17 @@ final class DeskScreen {
         CabinetProfile prof = CabinetWork.route(a.db, a.cabinet);
         if (n==null) {
             // A custom cabinet can have connections outside every assembly, including an import with no nodes.
-            if (work.complete()) c.addView(a.text("✓ Recorded assembly work is complete",20,MainActivity.OK,true));
+            if (work.complete()) c.addView(a.text("✓ All assembly tasks marked complete",20,MainActivity.OK,true));
             else if (work.total()==0) {
                 c.addView(a.text("No work defined",19,MainActivity.INK,true));
                 a.label(c,"Add assemblies or import the cabinet's wiring table.");
                 a.btn(c,"Open cabinet parts",()->a.openTab("nodes"),true);
             } else {
-                c.addView(a.text("Cabinet work remaining: "+work.remaining(),20,MainActivity.INK,true));
+                c.addView(a.text("Tasks remaining: "+work.remaining(),20,MainActivity.INK,true));
                 a.label(c,work.label());
                 if (work.ends>work.endsDone || work.special>work.specialDone)
                     a.btn(c,"Continue wiring ›",()->WireByWireScreen.open(a,""),true);
-                else a.btn(c,"Open remaining positions",()->MontageScreen.renderRemaining(a),true);
+                else a.btn(c,"View remaining tasks",()->MontageScreen.renderRemaining(a),true);
             }
         } else {
             CabinetWork.Progress p = (CabinetWork.Progress) n[2];
@@ -110,7 +110,7 @@ final class DeskScreen {
             LinearLayout words = a.col(); words.setPadding(a.narrowText() ? 0 : a.dp(14), 0, 0, 0);
             android.widget.TextView t = a.text(String.valueOf(n[1]), 20, MainActivity.INK, true); t.setTypeface(Theme.bold); words.addView(t);
             a.space(words, 4);
-            words.addView(a.text("remaining " + p.remaining() + " of " + p.total() + (a.narrowText()?" · "+p.percentText():""), 14, MainActivity.SUB, false));
+            words.addView(a.text(p.remaining() + " of " + p.total() + " remaining" + (a.narrowText()?" · "+p.percentText():""), 14, MainActivity.SUB, false));
             head.addView(words, a.weight()); c.addView(head, a.lp());
             Button go = a.button("Continue assembly ›", () -> {
                 if (prof != null) openStage(a, (Integer) n[0]);
@@ -244,8 +244,9 @@ final class DeskScreen {
         a.label(v, "Compare the source value with the observed value and record your assessment.");
         List<String> connectors = new ArrayList<>();
         for (String code : all) if (code.matches(UdxModelRepository.CODE)) connectors.add(code);
-        a.btn(v, "Verify connector contacts…", () -> a.sheet(new AlertDialog.Builder(a).setTitle("Connector").setItems(connectors.toArray(new String[0]), (d, i) -> VerifyScreen.open(a, connectors.get(i))).setNegativeButton("Close", null)), false);
-        a.btn(v, "Verification queue (deferred and recheck)", () -> a.push("fieldqueue"), false);
+        if (connectors.isEmpty()) a.label(v, "No supported connectors to verify in this cabinet.");
+        else a.btn(v, "Verify connector contacts…", () -> a.sheet(new AlertDialog.Builder(a).setTitle("Connector").setItems(connectors.toArray(new String[0]), (d, i) -> VerifyScreen.open(a, connectors.get(i))).setNegativeButton("Close", null)), false);
+        a.btn(v, "Verification queue · deferred items and rechecks", () -> a.push("fieldqueue"), false);
         a.btn(v, "Source conflicts · " + VerifyScreen.issues(a).length(), () -> a.push("issues"), false);
         a.btn(v, "Connector plugs", () -> a.push("plugs"), false);
         a.btn(v, "Verification log", () -> a.push("inspections"), false);

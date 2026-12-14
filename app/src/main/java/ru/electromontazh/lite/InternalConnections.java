@@ -7,22 +7,20 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class InternalConnections {
     enum Group {
         ALL("All"),
-        CONNECTORS("Connections from connectors"),
+        CONNECTORS("Connector wiring"),
         DEVICES("Device to device"),
         TERMINALS_TO_DEVICES("Terminal to device"),
         TERMINALS("Terminal to terminal"),
-        REVIEW("Clarify location or contact");
+        REVIEW("Check location or contact");
 
         final String label;
         Group(String label) { this.label = label; }
@@ -51,8 +49,7 @@ final class InternalConnections {
         }
     }
 
-    private static final Pattern LENGTH = Pattern.compile("([0-9]+(?:[.,][0-9]+)?)[\\s\\u00a0]*(мм|см|м)?");
-    private static final Pattern ZERO = Pattern.compile("0+(?:[.,]0+)?(?:[\\s\\u00a0]*(?:мм|см|м))?");
+
     private static final Pattern PLACE = Pattern.compile("[0-9]+(?:[.][0-9]+)+");
 
     private InternalConnections() {}
@@ -137,25 +134,20 @@ final class InternalConnections {
         Long original = lengthMm(value, hasUnit);
         if (original != null) return lengthRow(wire, group, original, edited ? "corrected on-site" : "table");
         Long earlier = edited ? null : lengthMm(previous.apply(wire), true);
-        if (earlier != null) return lengthRow(wire, group, earlier, "previously on \"Teams\"…");
+        if (earlier != null) return lengthRow(wire, group, earlier, "previous revision");
 
-        boolean unspecified = value.isEmpty() || ZERO.matcher(value).matches();
-        String label = unspecified ? "Length not specified" : "Longness requires verification · " + WiresScreen.length(wire);
+        boolean unspecified = value.isEmpty() || Long.valueOf(0).equals(FieldCheck.parseLengthMm(value, "m"));
+        String label = unspecified ? "Length not specified" : "Check length · " + WiresScreen.length(wire);
         return new Row(wire, group, null, label);
     }
 
     private static Long lengthMm(String raw, boolean defaultsToMetres) {
-        String value = raw.trim().toLowerCase(Locale.ROOT);
-        Matcher number = LENGTH.matcher(value);
-        if (!number.matches()) return null;
-        String unit = number.group(2);
-        if (unit == null && !defaultsToMetres) return null;
-        Long mm = FieldCheck.parseLengthMm(number.group(1) + (unit == null ? "" : unit), "m");
+        Long mm = FieldCheck.parseLengthMm(raw, defaultsToMetres ? "m" : "");
         return mm != null && mm > 0 ? mm : null;
     }
 
     private static Row lengthRow(ContentValues wire, Group group, long mm, String source) {
-        String metres = BigDecimal.valueOf(mm, 3).stripTrailingZeros().toPlainString().replace('.', ',');
+        String metres = BigDecimal.valueOf(mm, 3).stripTrailingZeros().toPlainString();
         return new Row(wire, group, mm, metres + " m · " + source);
     }
 }
