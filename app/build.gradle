@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'org.wiringworkbench.android'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'org.wiringworkbench.android'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        disable 'HardcodedText', 'SetTextI18n'
+    }
+
+    testOptions.unitTests {
+        includeAndroidResources = true
+        all {
+            systemProperty 'user.home', layout.buildDirectory.dir('test-home').get().asFile.absolutePath
+            if (System.getenv('WIRING_TEST_TMP')) {
+                systemProperty 'java.io.tmpdir', System.getenv('WIRING_TEST_TMP')
+            }
+            if (System.getenv('ROBOLECTRIC_OFFLINE') == 'true') {
+                systemProperty 'robolectric.offline', 'true'
+                systemProperty 'robolectric.dependency.dir', System.getenv('ROBOLECTRIC_DEPENDENCIES')
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation 'org.jsoup:jsoup:1.18.3'
+    implementation 'androidx.core:core:1.9.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}

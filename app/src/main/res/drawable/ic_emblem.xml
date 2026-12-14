@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Own train glyph, single colour with window cut-outs; tinted to the theme ink in code. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp" android:height="20dp" android:viewportWidth="68" android:viewportHeight="32">
+    <group android:translateX="-21" android:translateY="-46">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M23,64 V53 C23,50 25,48 28,48 H59 C69,48 79,53 86,61 C87.5,62.7 86.6,64 84.4,64 Z M64,51.2 V55.6 C64,57 65,58 66.4,58 H79.6 C75.6,54.6 70.5,52.1 64,51.2 Z M28,52 V55 H58 V52 Z"/>
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="M23,68 H86 V70.4 H23 Z M33,74 H78 V75.6 H33 Z"/>
+    </group>
+</vector>

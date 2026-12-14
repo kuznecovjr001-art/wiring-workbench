@@ -1,0 +1,8 @@
+core,from_point,from_pin,to_point,to_pin,from_place,to_place,kind,harness,length,source_ref,source_key
+W-101,J1,1,TB1,3,Door,Backplate,normal,H-DEMO,0.80,Example drawing A · row 1,demo|A|1
+W-102,J1,2,TB1,4,Door,Backplate,normal,H-DEMO,0.83,Example drawing A · row 2,demo|A|2
+W-103,PE1,1,TB1,5,Backplate,Backplate,pe,H-DEMO,0.30,Example drawing A · row 3,demo|A|3
+W-104,J2,1,TB1,6,Door,Backplate,normal,H-DEMO,0.74,Example drawing A · row 4,demo|A|4
+DR-1,PE1,2,OPEN,,Backplate,,screen,H-DEMO,0.40,Example drawing A · row 5,demo|A|5
+W-105,RESERVE,,RESERVE,,Backplate,,reserve,H-DEMO,0.70,Example drawing A · row 6,demo|A|6
+W-106,J2,2,OPEN,,Door,,open,H-DEMO,0.52,Example drawing A · row 7,demo|A|7

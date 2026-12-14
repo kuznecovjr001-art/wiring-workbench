@@ -1,0 +1,7 @@
+<resources>
+    <!-- Android 8.1+: light navigation bar with dark buttons. -->
+    <style name="AppThemeLight" parent="Base.AppThemeLight">
+        <item name="android:navigationBarColor">#F1F3F5</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

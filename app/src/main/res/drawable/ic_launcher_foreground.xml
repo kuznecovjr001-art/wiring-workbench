@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original minimal high-speed train glyph (own work, no third-party mark). Fits the 66dp adaptive safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#D9DEE3"
+        android:pathData="M23,64 V53 C23,50 25,48 28,48 H59 C69,48 79,53 86,61 C87.5,62.7 86.6,64 84.4,64 Z"/>
+    <path android:fillColor="#1A1E23"
+        android:pathData="M64,51.2 C70.5,52.1 75.6,54.6 79.6,58 H66.4 C65,58 64,57 64,55.6 Z M28,52 H58 V55 H28 Z"/>
+    <path android:fillColor="#8A949E" android:pathData="M23,68 H86 V70.4 H23 Z"/>
+    <path android:fillColor="#5B6570" android:pathData="M33,74 H78 V75.6 H33 Z"/>
+</vector>

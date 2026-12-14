@@ -1,0 +1,12 @@
+[
+  {
+    "group": "Training reference",
+    "id": "sample",
+    "title": "Example connector reference",
+    "detail": "Read the sample identifiers and their scope.",
+    "pages": [
+      1,
+      2
+    ]
+  }
+]

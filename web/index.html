@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wiring Workbench</title>
+  <style>/* CSS */</style>
+</head>
+<body>
+  <header>
+    <h1>Wiring Workbench</h1>
+    <p id="table-name"></p>
+  </header>
+  <main>
+    <section class="toolbar" aria-label="Panel and files">
+      <label>Panel <select id="panel" aria-label="Panel"></select></label>
+      <form id="new-panel">
+        <label>Panel number <input id="number" maxlength="48" required></label>
+        <button type="submit">New panel</button>
+      </form>
+      <button id="backup">Save work · JSON</button>
+      <label class="file">Restore work <input id="restore" type="file" accept=".json,application/json"></label>
+      <button id="export">Export measurements</button>
+    </section>
+    <p id="status" role="status"></p>
+    <section class="toolbar" aria-label="Search and progress">
+      <label>Find <input id="query" type="search" placeholder="Wire, contact, or note"></label>
+      <label>Show <select id="filter"><option value="all">All</option><option value="remaining">Remaining</option><option value="notes">Notes</option></select></label>
+      <output id="progress"></output>
+      <button id="undo" disabled>Undo mark</button>
+    </section>
+    <details>
+      <summary>Location notes</summary>
+      <form id="location-note" class="toolbar">
+        <label>Location <select id="location"></select></label>
+        <label>Note <input id="location-text" maxlength="4096"></label>
+        <button type="submit">Save note</button>
+      </form>
+    </details>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Conductor</th><th>From</th><th>To</th><th>Work</th><th>Measured length, m</th><th>Note</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <button id="more" hidden>Show more</button>
+  </main>
+  <script type="application/json" id="dataset">/* DATA */</script>
+  <script>/* APP */</script>
+</body>
+</html>

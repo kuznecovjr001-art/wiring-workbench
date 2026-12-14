@@ -1,0 +1,85 @@
+<resources>
+    <!-- Dark graphite theme. Tokens mirror Theme.java so system widgets and dialogs match. -->
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">@font/plex_sans</item>
+        <item name="android:colorAccent">#C8D0D8</item>
+        <item name="android:colorPrimary">#15181D</item>
+        <item name="android:colorPrimaryDark">#15181D</item>
+        <item name="android:colorBackground">#101215</item>
+        <item name="android:colorControlNormal">#A8B0B9</item>
+        <item name="android:textColorPrimary">#F0F2F3</item>
+        <item name="android:textColorSecondary">#A8B0B9</item>
+        <item name="android:textColorHint">#7D8690</item>
+        <item name="android:statusBarColor">#20252B</item>
+        <item name="android:navigationBarColor">#15181D</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/launcher_background</item>
+        <item name="android:alertDialogTheme">@style/AppDialog</item>
+        <item name="android:popupMenuStyle">@style/AppPopup</item>
+    </style>
+    <style name="AppDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:fontFamily">@font/plex_sans</item>
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:buttonBarButtonStyle">@style/AppDialogButton</item>
+        <item name="android:colorBackground">#1C2025</item>
+        <item name="android:colorAccent">#C8D0D8</item>
+        <item name="android:textColorPrimary">#F0F2F3</item>
+        <item name="android:textColorSecondary">#A8B0B9</item>
+        <item name="android:colorControlNormal">#A8B0B9</item>
+    </style>
+    <!-- Dialog actions: sentence case in Plex SemiBold, never the stock all-caps. -->
+    <style name="AppDialogButton" parent="android:style/Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">@font/plex_sans_semibold</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+    <style name="AppDialogButtonLight" parent="android:style/Widget.Material.Light.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">@font/plex_sans_semibold</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+    <!-- Bottom sheets of MainActivity.sheet: slide up from the edge, down when closed. -->
+    <style name="SheetMotion">
+        <item name="android:windowEnterAnimation">@anim/sheet_in</item>
+        <item name="android:windowExitAnimation">@anim/sheet_out</item>
+    </style>
+    <style name="AppPopup" parent="android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">#272D34</item>
+    </style>
+    <!-- Light graphite theme for bright workshops; tokens mirror Theme.palette(false). -->
+    <style name="Base.AppThemeLight" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">@font/plex_sans</item>
+        <item name="android:colorAccent">#2B323A</item>
+        <item name="android:colorPrimary">#F1F3F5</item>
+        <item name="android:colorPrimaryDark">#FFFFFF</item>
+        <item name="android:colorBackground">#E9ECEF</item>
+        <item name="android:colorControlNormal">#4B545E</item>
+        <item name="android:textColorPrimary">#15181D</item>
+        <item name="android:textColorSecondary">#4B545E</item>
+        <item name="android:textColorHint">#6B747E</item>
+        <item name="android:statusBarColor">#22272D</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#15181D</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/launcher_background</item>
+        <item name="android:alertDialogTheme">@style/AppDialogLight</item>
+        <item name="android:popupMenuStyle">@style/AppPopupLight</item>
+    </style>
+    <style name="AppThemeLight" parent="Base.AppThemeLight"/>
+    <style name="AppDialogLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:fontFamily">@font/plex_sans</item>
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:buttonBarButtonStyle">@style/AppDialogButtonLight</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:colorAccent">#2B323A</item>
+        <item name="android:textColorPrimary">#15181D</item>
+        <item name="android:textColorSecondary">#4B545E</item>
+        <item name="android:colorControlNormal">#4B545E</item>
+    </style>
+    <style name="AppPopupLight" parent="android:style/Widget.Material.Light.PopupMenu">
+        <item name="android:popupBackground">#FFFFFF</item>
+    </style>
+</resources>
