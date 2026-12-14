@@ -29,6 +29,8 @@ android {
         all {
             def testHome = layout.buildDirectory.dir('test-home').get().asFile
             systemProperty 'user.home', testHome.absolutePath
+            // Use the same Maven Central endpoint as Gradle for Android test runtimes.
+            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
             doFirst {
                 java.nio.file.Files.createDirectories(testHome.toPath())
             }
