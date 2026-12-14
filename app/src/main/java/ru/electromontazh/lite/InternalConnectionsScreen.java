@@ -72,12 +72,12 @@ final class InternalConnectionsScreen {
                 needsPlacePicker = true;
                 place = choosePlace(a, places, "internalPlace:" + scope);
                 if (place.isEmpty()) {
-                    a.label(a.content, "In the table, several places. Select the location of the cabinet.");
+                    a.label(a.content, "The table lists multiple locations. Select the cabinet location.");
                     return;
                 }
             }
         }
-        if (!needsPlacePicker && !place.isEmpty()) a.label(a.content, "Place by table · " + place);
+        if (!needsPlacePicker && !place.isEmpty()) a.label(a.content, "Cabinet location · " + place);
         Map<String, String> corrected = a.db.onSiteByWire(a.cabinet);
         List<Row> rows = InternalConnections.rows(wires, place,
                 wire -> Arrays.asList(corrected.getOrDefault(Db.wireKey(wire), "").split(", ")).contains("length"),
@@ -85,9 +85,9 @@ final class InternalConnectionsScreen {
         long review = rows.stream().filter(row -> row.group == Group.REVIEW).count();
         LinearLayout results = a.col();
         a.item(a.content, "Group · " + state.group.label, "", () -> chooseGroup(a, review));
-        a.item(a.content, "Sorting · " + state.order.label, "", () -> chooseOrder(a));
+        a.item(a.content, "Sort · " + state.order.label, "", () -> chooseOrder(a));
         a.space(a.content, 8);
-        a.content.addView(WiresScreen.searchField(a, "Searching for wire or contact", state.query, query -> {
+        a.content.addView(WiresScreen.searchField(a, "Find a wire or contact", state.query, query -> {
             state.query = query;
             state.limit = PAGE_SIZE;
         }, () -> fill(a, results, rows, review)), a.lp());
@@ -104,7 +104,7 @@ final class InternalConnectionsScreen {
     private static String choosePlace(MainActivity a, Set<String> places, String key) {
         String saved = Theme.prefs(a).getString(key, "");
         String selected = places.contains(saved) ? saved : "";
-        a.item(a.content, selected.isEmpty() ? "Select a place on the table" : "Place · " + selected, "", () -> {
+        a.item(a.content, selected.isEmpty() ? "Choose a cabinet location" : "Location · " + selected, "", () -> {
             List<String> options = new ArrayList<>(places);
             List<Runnable> actions = new ArrayList<>();
             for (String place : options) actions.add(() -> {
@@ -112,7 +112,7 @@ final class InternalConnectionsScreen {
                 a.internalConnections.group = Group.ALL;
                 refresh(a);
             });
-            a.choose("Place by table", options, actions);
+            a.choose("Cabinet location", options, actions);
         });
         return selected;
     }
@@ -128,7 +128,7 @@ final class InternalConnectionsScreen {
                 refresh(a);
             });
         }
-        a.choose("Group of compounds", names, actions);
+        a.choose("Connection group", names, actions);
     }
 
     private static void chooseOrder(MainActivity a) {
@@ -141,7 +141,7 @@ final class InternalConnectionsScreen {
                 refresh(a);
             });
         }
-        a.choose("Group Sorting", names, actions);
+        a.choose("Sort within each group", names, actions);
     }
 
     private static void refresh(MainActivity a) {
@@ -162,7 +162,7 @@ final class InternalConnectionsScreen {
         }
         shown.sort(InternalConnections.comparator(state.order));
         if (shown.isEmpty()) {
-            a.label(box, state.query.isEmpty() ? "There are no compounds in this group." : "No matches found.");
+            a.label(box, state.query.isEmpty() ? "No connections in this group." : "No matches found.");
             return;
         }
         int count = Math.min(shown.size(), state.limit);
@@ -189,7 +189,7 @@ final class InternalConnectionsScreen {
             String placeA = s(wire, "from_place"), placeB = s(wire, "to_place");
             String locations = (placeA.isEmpty() ? "—" : placeA) + " → " + (placeB.isEmpty() ? "—" : placeB);
             a.item(box, Db.designation(wire), addresses + "\nTable locations · " + locations + "\n" + row.length, () ->
-                    a.alert("Table row", s(wire, "source_ref").isEmpty() ? "Clarify location or contact on TEQ." : s(wire, "source_ref")));
+                    a.alert("Table row", s(wire, "source_ref").isEmpty() ? "Check location and contact against the source table." : s(wire, "source_ref")));
             return;
         }
         LinearLayout details = a.col();

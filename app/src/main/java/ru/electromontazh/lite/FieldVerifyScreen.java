@@ -92,7 +92,7 @@ final class FieldVerifyScreen {
             if (!"sheet_conflict".equals(x.optString("kind"))) continue;
             JSONObject va = x.optJSONObject("a"), vb = x.optJSONObject("b");
             if (va == null || vb == null || va.optJSONObject("value") == null || vb.optJSONObject("value") == null) continue;
-            String other = vb.optString("source") + (disputed.contains(x.optString("id")) ? " — a couple lines in question: independent verification E/ /2004/2 - 2 has compared differently" : "");
+            String other = vb.optString("source") + (disputed.contains(x.optString("id")) ? " · disputed row pairing; review both sources" : "");
             out.add(new FieldCheck.SheetConflict(x.optString("id"), va.optString("source"), map(va.optJSONObject("value")), other, map(vb.optJSONObject("value"))));
         }
         return out;
@@ -211,7 +211,7 @@ final class FieldVerifyScreen {
 
     static void render(MainActivity a) {
         ContentValues w = a.db.one("wires", a.verifyWire);
-        if (w == null || w.getAsLong("cabinet_id") != a.cabinet) { a.title(a.content, "Wire verification"); a.label(a.content, "The conductor is not found in this cabinet."); return; }
+        if (w == null || w.getAsLong("cabinet_id") != a.cabinet) { a.title(a.content, "Wire verification"); a.label(a.content, "This conductor was not found in the current cabinet."); return; }
         a.title(a.content, "Wire verification · " + WiresScreen.designation(w));
         a.label(a.content, "Verify each field against its source. Use Match when a single source value matches the observed value.");
         renderTrace(a, w);
@@ -221,22 +221,22 @@ final class FieldVerifyScreen {
         Wiring.State st = Db.state(w);
         LinearLayout sum = a.card(a.content);
         a.label(sum, "Installation: end A " + (st.needA ? st.doneA ? "connected" : "not connected" : "—") + " · end B " + (st.needB ? st.doneB ? "connected" : "not connected" : "—"));
-        a.stat(sum, "Engineering verification (distinguished from installation))", p.verified, p.applicable, "");
-        a.label(sum, "Mismatch: " + p.mismatch + " · postponed: " + p.deferred + " · recheck: " + p.review + (p.unknownSource > 0 ? " · no standard in source: " + p.unknownSource : ""));
+        a.stat(sum, "Engineering checks (separate from installation)", p.verified, p.applicable, "");
+        a.label(sum, "Mismatch: " + p.mismatch + " · postponed: " + p.deferred + " · recheck: " + p.review + (p.unknownSource > 0 ? " · no reference value: " + p.unknownSource : ""));
         for (Row r : rows) renderField(a, w, r);
     }
 
     static void renderTrace(MainActivity a, ContentValues w) {
         Layout.Result layout = Layout.resolve(a.db, a.cabinet, Equipment.build(a.db, a.cabinet));
         LinearLayout c = a.card(a.content);
-        c.addView(a.text("Connecting route", 15, MainActivity.INK, true));
+        c.addView(a.text("Connection path", 15, MainActivity.INK, true));
         String cab = Db.s(a.db.one("cabinets", a.cabinet), "name");
         for (String side : new String[]{"A", "B"}) {
             String panel = place(layout, Equipment.key(layout.route, Db.s(w, "A".equals(side) ? "from_point" : "to_point")));
             ConnectionTrace.Trace t = ConnectionTrace.trace(map(w), side, cab, panel);
             UdxModelManifest manifest = t.end.real ? manifest(a, t.end.connector) : null;
             if (manifest != null) t.insert = ConnectionTrace.insert(slots(manifest), t.end.pin);
-            if (!t.end.real) { a.label(c, "End " + side + ": " + (t.end.pin.isEmpty() ? "no point" : t.end.pin) + " — not connected (reserve/open end), no contact."); continue; }
+            if (!t.end.real) { a.label(c, "End " + side + ": " + (t.end.pin.isEmpty() ? "no endpoint" : t.end.pin) + " · no contact recorded."); continue; }
             List<String> parts = new ArrayList<>();
             for (String[] lv : t.path()) parts.add(lv[0].toLowerCase(Locale.ROOT) + " " + lv[1]);
             a.label(c, "End " + side + " («" + ("A".equals(side) ? "From" : "To") + "»): " + String.join(" › ", parts));
@@ -290,14 +290,14 @@ final class FieldVerifyScreen {
         c.addView(top);
         List<String> distinct = FieldCheck.distinct(r.field, r.variants);
         if (distinct.size() > 1) {
-            c.addView(a.text("Sources Disparities - All versions shown:", 13, MainActivity.WARN, true));
+            c.addView(a.text("Sources disagree. Review all values:", 13, MainActivity.WARN, true));
             for (FieldCheck.Variant v : r.variants) a.label(c, "• " + shown(v.value) + "\n   " + v.source);
         } else a.label(c, "Documentation: " + shown(r.variants.get(0).value) + " · " + FieldCheck.sourceLabel(r.source));
         if (r.state.adjudicated != null) a.label(c, "Source decision: " + r.state.adjudicated + " · " + VerifyScreen.who(last(r.history, FieldCheck.ADJUDICATED)));
-        if (!r.open.isEmpty()) c.addView(a.text("Question to source: " + String.join(", ", r.open), 12, MainActivity.WARN, false));
+        if (!r.open.isEmpty()) c.addView(a.text("Open issues: " + String.join(", ", r.open), 12, MainActivity.WARN, false));
         ContentValues last = lastCheck(r.history);
         if (last != null) a.label(c, "Observed: " + (Db.s(last, "actual_value").isEmpty() ? "—" : Db.s(last, "actual_value")) + detail(last) + " · " + VerifyScreen.who(last));
-        if (FieldCheck.REVIEW_REQUIRED.equals(r.state.status)) c.addView(a.text("The document changed after the verification -- the previous result is preserved in history, needs a recheck.", 12, MainActivity.WARN, false));
+        if (FieldCheck.REVIEW_REQUIRED.equals(r.state.status)) c.addView(a.text("The source changed. Check this field again. The earlier result is in History.", 12, MainActivity.WARN, false));
         LinearLayout row=new ActionRow(a);
         InspectionTarget target=InspectionTarget.field(a,w,r);
         a.rowButton(row,"Check…",()->{ if (target.available(a)) dialog(a,w,r); },false);
@@ -333,7 +333,7 @@ final class FieldVerifyScreen {
             ContentValues e = r.history.get(i);
             b.append(FieldCheck.label(Db.s(e, "status"))).append(" · ").append(VerifyScreen.who(e)).append('\n');
             if (!Db.s(e, "actual_value").isEmpty()) b.append("Fact/value: ").append(Db.s(e, "actual_value")).append(detail(e)).append('\n');
-            b.append("Document then: ").append(Db.s(e, "doc_value")).append("\n\n");
+            b.append("Reference at the time: ").append(Db.s(e, "doc_value")).append("\n\n");
         }
         a.alert(r.field.label + " · history", b.toString().trim());
     }
@@ -344,17 +344,17 @@ final class FieldVerifyScreen {
         InspectionTarget target=InspectionTarget.field(a,w,r);
         LinearLayout f = a.form();
         for (FieldCheck.Variant v : r.variants) a.label(f, "Document: " + shown(v.value) + "\n" + v.source);
-        if (r.state.adjudicated != null) a.label(f, "Required value selected: " + r.state.adjudicated);
+        if (r.state.adjudicated != null) a.label(f, "Selected reference: " + r.state.adjudicated);
         boolean length = FieldCheck.LENGTH.equals(r.field.key), address = FieldCheck.FROM_ADDRESS.equals(r.field.key) || FieldCheck.TO_ADDRESS.equals(r.field.key);
         ContentValues last=FieldCheck.REVIEW_REQUIRED.equals(r.state.status)?null:lastCheck(r.history);
-        EditText actual = a.field(f, length ? "Actual (500 mm, 0.5 m))" : "Actual", last == null ? "" : Db.s(last, "actual_value"), false, false);
+        EditText actual = a.field(f, length ? "Measured length (500 mm, 50 cm or 0.5 m)" : "Actual", last == null ? "" : Db.s(last, "actual_value"), false, false);
         RadioGroup kind = length ? radios(a, f, FieldCheck.LENGTH_KINDS, "Length type") : null;
-        RadioGroup view = address ? radios(a, f, FieldCheck.VIEW_SIDES, "Party of review of separation") : null;
+        RadioGroup view = address ? radios(a, f, FieldCheck.VIEW_SIDES, "Connector viewing side") : null;
         String[][] methods = new String[FieldCheck.METHODS.length][];
         for (int i = 0; i < methods.length; i++) methods[i] = new String[]{FieldCheck.METHODS[i], FieldCheck.METHODS[i]};
         RadioGroup method = radios(a, f, methods, "Method" + (r.field.needsMethod ? " (mandatory)" : ""));
-        EditText comment = a.field(f, "Comment/ Reason", "", false, true);
-        EditText who = a.field(f, "Technician", VerifyScreen.inspector(a), false, false);
+        EditText comment = a.field(f, "Comment or reason", "", false, true);
+        EditText who = a.field(f, "Inspector", VerifyScreen.inspector(a), false, false);
         android.widget.TextView reason = a.text("", 12, MainActivity.WARN, false); f.addView(reason);
         AlertDialog[] d = new AlertDialog[1];
         java.util.function.Supplier<FieldCheck.Fact> fact = () -> {
@@ -363,11 +363,11 @@ final class FieldVerifyScreen {
             x.lengthKind = picked(kind, FieldCheck.LENGTH_KINDS); x.viewSide = picked(view, FieldCheck.VIEW_SIDES); x.method = picked(method, methods);
             return x;
         };
-        Button match = a.button("It's a match.", () -> { }, true);
+        Button match = a.button("Match", () -> { }, true);
         Runnable gate = () -> {
             String why = FieldCheck.matchBlocked(r.field, r.variants, r.state.adjudicated, r.open, fact.get());
             match.setEnabled(why == null); match.setAlpha(why == null ? 1f : 0.45f);
-            reason.setText(why == null ? "" : "«It's not available: " + why);
+            reason.setText(why == null ? "" : "Match unavailable: " + why);
         };
         android.text.TextWatcher watch = new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int st, int c, int af) { }
@@ -409,12 +409,12 @@ final class FieldVerifyScreen {
     /** An authorised choice of the normative value between documented versions; append-only, with its reason. */
     static void adjudicate(MainActivity a, ContentValues w, Row r) {
         LinearLayout f = a.form();
-        a.label(f, "The choice of the rule is the decision of the responsible person. No version is chosen; the basis is mandatory.");
+        a.label(f, "Only the responsible reviewer should select the reference value. Explain the decision below.");
         List<String> distinct = FieldCheck.distinct(r.field, r.variants);
         String[][] options = new String[distinct.size()][];
         for (int i = 0; i < options.length; i++) options[i] = new String[]{distinct.get(i), shown(distinct.get(i))};
-        RadioGroup g = radios(a, f, options, "Accept as a norm");
-        EditText basis = a.field(f, "Basis (document, letter, decision))", "", false, true);
+        RadioGroup g = radios(a, f, options, "Use as reference");
+        EditText basis = a.field(f, "Basis (document, letter or decision)", "", false, true);
         EditText who = a.field(f, "Who made the decision?", VerifyScreen.inspector(a), false, false);
         InspectionTarget target=InspectionTarget.field(a,w,r);
         android.widget.ScrollView scroll=a.scroll(f);
@@ -463,11 +463,11 @@ final class FieldVerifyScreen {
 
     // ------------------------------------------------------------------ queue: deferred / review / mismatch
 
-    static final String[][] QUEUE = {{"attention", "Attention required"}, {FieldCheck.DEFERRED, "Postponed"}, {FieldCheck.REVIEW_REQUIRED, "Recheck"}, {FieldCheck.MISMATCH, "Mismatch"}, {FieldCheck.MATCH, "It's a match."}};
+    static final String[][] QUEUE = {{"attention", "Attention required"}, {FieldCheck.DEFERRED, "Postponed"}, {FieldCheck.REVIEW_REQUIRED, "Recheck"}, {FieldCheck.MISMATCH, "Mismatch"}, {FieldCheck.MATCH, "Match"}};
 
     static void renderQueue(MainActivity a) {
         a.title(a.content, "Engineering verification queue");
-        a.label(a.content, "Fields of wires with verification records. Untested fields are in the wire card (Check button in the connection menu or from the verification. Progress of verification is considered separately from installation.");
+        a.label(a.content, "This queue shows checks with a history. To start a new check, open a conductor and select Check. Inspection and installation progress are tracked separately.");
         Map<String, List<ContentValues>> byWire = new java.util.LinkedHashMap<>();
         for (ContentValues e : a.db.fieldChecks(a.cabinet)) byWire.computeIfAbsent(Db.s(e, "wire_key"), k -> new ArrayList<>()).add(e);
         Map<String, ContentValues> wires = new HashMap<>();
@@ -488,12 +488,12 @@ final class FieldVerifyScreen {
         }
         LinearLayout sum = a.card(a.content);
         a.stat(sum, "Fields checked", total.verified, total.applicable, "");
-        a.label(sum, "Mismatch: " + total.mismatch + " · postponed: " + total.deferred + " · recheck: " + total.review + " · without regulation: " + total.unknownSource);
+        a.label(sum, "Mismatch: " + total.mismatch + " · postponed: " + total.deferred + " · recheck: " + total.review + " · no reference: " + total.unknownSource);
         a.content.addView(a.chips(QUEUE, a.fieldFilter, k -> { a.fieldFilter = k; a.render(); }));
         if (items.isEmpty()) { a.label(a.content, "No records in this group."); return; }
         int shown = 0;
         for (Object[] it : items) {
-            if (shown++ >= 200) { a.label(a.content, "shows the first 200; full log in CSV/JSON export."); break; }
+            if (shown++ >= 200) { a.label(a.content, "Showing the first 200 records. Export CSV or JSON for the full log."); break; }
             ContentValues w = (ContentValues) it[0]; Row r = (Row) it[1];
             LinearLayout c = a.card(a.content);
             LinearLayout top = a.row();
@@ -511,7 +511,7 @@ final class FieldVerifyScreen {
     // ------------------------------------------------------------------ export (added to the journal export)
 
     static void csv(Db db, long cabinet, StringBuilder b) {
-        b.append('\n').append(Csv.row("id", "time", "conductor (key))", "field", "status", "documentation", "actual", "mm", "length type", "method", "party of review", "comment", "photo", "executive", "source"));
+        b.append('\n').append(Csv.row("id", "time", "conductor key", "field", "status", "documentation", "actual", "mm", "length type", "method", "viewing side", "comment", "photo", "inspector", "source"));
         SimpleDateFormat t = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
         for (ContentValues e : db.fieldChecks(cabinet)) {
             b.append(Csv.row("" + Db.id(e), t.format(new Date(e.getAsLong("at"))), Db.s(e, "wire_key"), FieldCheck.field(Db.s(e, "field")).label, FieldCheck.label(Db.s(e, "status")),

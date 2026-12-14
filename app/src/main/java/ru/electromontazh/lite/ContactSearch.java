@@ -70,7 +70,7 @@ final class ContactSearch {
             }
             results.setTag(!query.isEmpty() && visible.size()==1?"single-pin-result":null);
             count.setVisibility(a.pinSearch==null?View.GONE:View.VISIBLE);
-            count.setText(query.isEmpty()?"For a precise search, enter here : and contact, e.g. :a1"
+            count.setText(query.isEmpty()?"For an exact pin search, type a colon and the pin, e.g. :a1."
                     :"Found "+visible.size()+" of "+all.size());
             print.setEnabled(!PrintScreen.printableEnds(visible,selected).isEmpty());
             if (!query.isEmpty() && visible.isEmpty()) {
@@ -79,7 +79,7 @@ final class ContactSearch {
             } else WiresScreen.fillNodeWireList(a,results,visible,selected,prefixes);
         };
         if (all.isEmpty() && a.pinSearch==null) { fill.run(); return; }
-        EditText field=WiresScreen.searchField(a,"Contact, address or guide",a.pinSearch==null?"":a.pinSearch,value->{
+        EditText field=WiresScreen.searchField(a,"Pin, address or wire",a.pinSearch==null?"":a.pinSearch,value->{
             a.pinSearch=value;
             a.contactVersion++;
             a.highlightPending=false;

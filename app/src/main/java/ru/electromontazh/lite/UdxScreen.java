@@ -40,15 +40,20 @@ final class UdxScreen {
             a.view3d.connectorFace="iso";
             if (a.model3d!=null && code.equals(a.model3dCode)) release(a);
         }
-        if (m == null) { a.label(a.content, "3D model for " + code + " the links and the Constituency are working as before."); return; }
+        if (m == null) {
+            a.label(a.content, "No detailed 3D model is available for " + code + ". Use the parts list or connection table.");
+            a.btn(a.content, "Parts list", () -> { a.section = "parts"; a.render(); }, false);
+            a.btn(a.content, "Connections", () -> { a.section = "wires"; a.render(); }, false);
+            return;
+        }
         if (m.nodes.isEmpty()) {
-            a.label(a.content,"Examples available for printing.");
+            a.label(a.content,"This connector package contains no 3D geometry. Use Parts list or Connections.");
             return;
         }
         String mismatch=UdxModelRepository.configMismatch(m,parts);
         if (mismatch!=null) {
             a.model3dNode=""; a.model3dPos="";
-            a.content.addView(a.text("Model "+code+" prepared for other units. "+mismatch+". Check the document composition.",15,WARN,true));
+            a.content.addView(a.text("Model "+code+" does not match these parts. "+mismatch+". Verify the parts list against the source.",15,WARN,true));
             a.btn(a.content,"Parts list",()->{a.section="parts";a.render();},false);
             a.btn(a.content,"Connections",()->{a.section="wires";a.render();},false);
             return;
@@ -89,10 +94,10 @@ final class UdxScreen {
         select(a,v,m,info,code,parts,wires,att);
         a.label(a.content,summary(m));
 
-        a.caption(a.content, "Model composition press to select");
+        a.caption(a.content, "Model parts · tap to select");
         for (ContentValues p : parts) {
             UdxModelManifest.Component c = verified(m, p);
-            String scene = c == null ? "not in model description" : c.sceneNodes > 0 ? "in the model: " + c.sceneNodes : UdxModelManifest.geometryText(c.geometryStatus);
+            String scene = c == null ? "not listed in the model" : c.sceneNodes > 0 ? "3D items: " + c.sceneNodes : UdxModelManifest.geometryText(c.geometryStatus);
             String pos = s(p, "pos");
             a.btn(a.content, "Pos. " + pos + " · " + s(p, "name") + " · " + fmt(Db.d(p, "required")) + " " + s(p, "unit") + "\n" + scene,
                     ()->{
@@ -106,24 +111,22 @@ final class UdxScreen {
 
     private static String guide(UdxModelManifest m) {
         if ("inserts_in_documented_slots".equals(m.layoutStatus))
-            return "The results are shown in the table.";
-        return "The order and the twist of the boxes are not confirmed. Check the address of the wiring table.";
+            return "Insert locations follow the connection table. Verify contacts against the source drawing.";
+        return "Insert order and orientation are unverified. Use the connection table for contact assignments.";
     }
 
     private static String summary(UdxModelManifest m) {
         if (!m.summary.isEmpty())
-            return m.summary.replace(" (owner_verified_omega)","").replace(" (layout_unverified)","")
-                    .replace("c2-1 geometry","by the form of the parts").replace("STEP Manufacturer","of the manufacturer &apos; s models");
-        String text="inserts_in_documented_slots".equals(m.layoutStatus)
-                ?"Boxes are taken from the table of connections. Location checked by photo of lid 1000039541."
-                :"Показана рамка без корпуса КМ-ПР. Направление вставок и место этикетки требуют сверки.";
-        return text+" Framework PZ in 3D is not yet shown, and is retained.";
+            return m.summary.replace(" (owner_verified_omega)", "").replace(" (layout_unverified)", "");
+        return "inserts_in_documented_slots".equals(m.layoutStatus)
+                ? "Insert locations follow the documented slots. The connection table remains the source for pin assignments."
+                : "This is a partial model. Check insert orientation and label placement against the source drawing.";
     }
 
     private static void controls(MainActivity a,UdxModelViewer viewer,UdxModelManifest m,LinearLayout parent) {
         boolean flip="-Y".equals(m.contactAxis);
         Map<String,android.widget.Button> faces=new java.util.HashMap<>();
-        String[][] options={{"front","Contacts"},{"rear","Installation of wire"},
+        String[][] options={{"front","Contacts"},{"rear","Wire side"},
                 {"iso","Isometric"},{"label",a.model3dLabel?"Hide label":"Show label"}};
         for (int i=0;i<options.length;i+=2) {
             LinearLayout row=new ActionRow(a);
@@ -174,7 +177,7 @@ final class UdxScreen {
         }
         if (options.isEmpty()) return;
         a.space(panel,6);
-        panel.addView(a.text("Table of compounds",14,INK,true));
+        panel.addView(a.text("Connection table",14,INK,true));
         panel.addView(a.chips(options.toArray(new String[0][]),a.model3dNode,key->{
             UdxModelManifest.Node node=model.nodes.get(key);
             if (node==null) return;
@@ -189,7 +192,7 @@ final class UdxScreen {
 
     private static UdxModelViewer viewer(MainActivity a, UdxModelManifest m, LinearLayout box) {
         String why;
-        if (!CabinetAssets.supports3d(a) || !UdxModelViewer.available()) why = "3D is not supported by this device. The \"Constances\" and \"Construction\" tabs are running as before.";
+        if (!CabinetAssets.supports3d(a) || !UdxModelViewer.available()) why = "This device does not support 3D. Parts list and Connections are still available.";
         else try {
             if (a.model3d == null || !m.connector.equals(a.model3dCode)) {
                 release(a);
@@ -214,7 +217,7 @@ final class UdxScreen {
             a.model3dShown = true;
             return v;
         } catch (UdxModelRepository.Missing e) { why = e.getMessage(); }
-        catch (Throwable e) { release(a); why = "The 3D tabs of the \"Consensus\" and \"Construction\" were not able to open on this device."; }
+        catch (Throwable e) { release(a); why = "Could not open this 3D model. Parts list and Connections are still available."; }
         box.setBackgroundColor(CARD);
         box.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(16));
         box.addView(a.text(why, 15, INK, false));
@@ -240,14 +243,14 @@ final class UdxScreen {
         if (v != null) { if (c == null) v.clearHighlight(); else v.highlight(tapped != null ? Collections.singletonList(tapped.name) : m.nodesOf(c.pos)); }
         LinearLayout card = a.card(info);
         if (part == null) {
-            card.addView(a.text("Press the model part or select the line below.", 14, SUB, false));
+            card.addView(a.text("Tap a part in the model or choose a row below.", 14, SUB, false));
             return;
         }
         card.addView(a.text(s(part, "name"), 17, INK, true));
         a.label(card, "Pos. " + s(part, "pos") + " · " + s(part, "designation") + " · required " + fmt(Db.d(part, "required")) + " " + s(part, "unit"));
-        if (c == null) { card.addView(a.text("The line of composition does not match the model description - lighting disabled.", 13, WARN, false)); }
+        if (c == null) { card.addView(a.text("The parts list does not match the model. Highlighting is disabled.", 13, WARN, false)); }
         else {
-            a.label(card, "3D: " + UdxModelManifest.geometryText(c.geometryStatus) + (c.sceneNodes > 0 ? " · in the model: " + c.sceneNodes : ""));
+            a.label(card, "3D: " + UdxModelManifest.geometryText(c.geometryStatus) + (c.sceneNodes > 0 ? " · 3D items: " + c.sceneNodes : ""));
             if (c.notInScene > 0) a.label(card, UdxModelManifest.spareText(c.notInScene));
             // The slot on a geometric pin describes the mesh, never an electrical address.
             TreeSet<String> slots = new TreeSet<>();
@@ -270,12 +273,12 @@ final class UdxScreen {
             }
             String text = UdxModelManifest.placementText(placement);
             if (!text.isEmpty() && !"slot_from_pin_letters".equals(placement)) card.addView(a.text(text, 13, "geometric_only".equals(placement) || "tray_cavity_not_mapped".equals(placement) ? WARN : SUB, false));
-            if (conflict) card.addView(a.text("The position of the boxes is mixed.",14,WARN,true));
+            if (conflict) card.addView(a.text("The insert locations conflict. Verify the source drawing.",14,WARN,true));
             if (!slots.isEmpty()) {
                 for (String slot : slots) pins(a, card,code,layout,slot,wires,att);
             }
         }
-        if (!"ok".equals(s(part, "verify"))) card.addView(a.text("The line of the convoy requires verification", 12, WARN, false));
+        if (!"ok".equals(s(part, "verify"))) card.addView(a.text("Check this parts list entry against the source.", 12, WARN, false));
         LinearLayout r=new ActionRow(a);
         a.rowButton(r,"Parts list",()->{a.section="parts";a.render();},false);
         a.rowButton(r,"Connections",()->{a.section="wires";a.render();},false);
@@ -331,7 +334,7 @@ final class UdxScreen {
             String version=CabinetGuard.fingerprint(row);
             a.item(card,text,label,()->{
                 if (!origin.current(a) || !CabinetGuard.fingerprint(a.db.one("wires",id)).equals(version)) {
-                    a.toast("The table has changed. Select the box again.");
+                    a.toast("The table has changed. Select the insert again.");
                     a.render();
                     return;
                 }

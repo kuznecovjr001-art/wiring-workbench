@@ -41,7 +41,8 @@ final class MontageScreen {
         if (curr == null) { a.node = -1; renderRoute(a, snap); return; }
         String objectCode = s(curr, "name");
         a.title(a.content, CabinetWork.panelLabel(objectCode) + (WiresScreen.deviceName(a, objectCode).isEmpty() ? "" : " · " + WiresScreen.deviceName(a, objectCode)));
-        if(objectCode.startsWith("The board is assembled №"))a.label(a.content,CabinetWork.panelFullTitle(a.db,a.cabinet,objectCode));
+        boolean panelAssembly = !CabinetWork.panelLabel(objectCode).equals(objectCode);
+        if (panelAssembly)a.label(a.content,CabinetWork.panelFullTitle(a.db,a.cabinet,objectCode));
         if (!WiresScreen.deviceModel(a, objectCode).isEmpty()) a.label(a.content, WiresScreen.deviceModel(a, objectCode));
         CabinetProfile prof = CabinetWork.route(a.db, a.cabinet);
         TypePackage.Mark own = prof == null ? null : prof.mark(objectCode);
@@ -54,8 +55,8 @@ final class MontageScreen {
         kids.removeIf(k->s(k,"name").startsWith("LA.A01.X") && a.db.partsForObject(a.cabinet,s(k,"name")).isEmpty() && Db.attached(snap.wires,Collections.singletonList(s(k,"name"))).isEmpty());
         kids.sort((x,y)->Wiring.natCompare(s(x,"name"),s(y,"name")));
         boolean equipment = !WiresScreen.deviceName(a, objectCode).isEmpty() || own != null && "device".equals(own.card);
-        if (!kids.isEmpty() && !equipment && !objectCode.startsWith("The board is assembled")) {
-            a.caption(a.content, "Hidden and equipment");
+        if (!kids.isEmpty() && !equipment && !panelAssembly) {
+            a.caption(a.content, "Subassemblies and equipment");
             for (ContentValues k : kids) nodeRow(a, snap, k, -1);
             return;
         }
@@ -63,12 +64,12 @@ final class MontageScreen {
         for (ContentValues item : parts) {
             if (item.getAsLong("assembly_id") != a.node && !snap.subtree(a.node).contains(item.getAsLong("assembly_id"))) {
                 ContentValues panel = snap.byId.get(item.getAsLong("assembly_id"));
-                a.label(a.content, "Accounted: " + (panel == null ? "assembly panel" : s(panel, "name")) + ". One initial position of the convoy.");
+                a.label(a.content, "Listed under: " + (panel == null ? "assembly panel" : s(panel, "name")) + ". Counted once in the parts list.");
             }
         }
         List<String> pre = snap.prefixes(a.node);
-        if(objectCode.startsWith("The board is assembled"))for(ContentValues part:parts) {String code=CabinetWork.partCode(a.db,a.cabinet,part);if(!code.startsWith("BOM|"))pre.add(code);}
-        if(CabinetWork.UPPER.equals(objectCode)||CabinetWork.LOWER.equals(objectCode))a.label(a.content,"Below is the composition of the break-up of this place.");
+        if(panelAssembly)for(ContentValues part:parts) {String code=CabinetWork.partCode(a.db,a.cabinet,part);if(!code.startsWith("BOM|"))pre.add(code);}
+        if(CabinetWork.UPPER.equals(objectCode)||CabinetWork.LOWER.equals(objectCode))a.label(a.content,"The connectors at this location are listed below.");
         Map<Long, Integer> att = Db.attached(snap.wires, pre);
         List<ContentValues> wires = new ArrayList<>();
         for (ContentValues w : snap.wires) if (att.containsKey(Db.id(w))) wires.add(w);
@@ -90,7 +91,7 @@ final class MontageScreen {
         if (pending) {
             String[][] choices=new String[sections.length+1][];
             choices[0]=new String[]{"wires",notes ? "Notes" :
-                    "left".equals(a.nodeWireFilter) ? "Stayed here." : "Conductors · "+wires.size()};
+                    "left".equals(a.nodeWireFilter) ? "Remaining here" : "Conductors · "+wires.size()};
             System.arraycopy(sections,0,choices,1,sections.length);
             sections=choices;
         }
@@ -99,10 +100,6 @@ final class MontageScreen {
         a.content.addView(a.chips(sections, a.section, k -> { a.section = k; a.sectionAuto = false; a.wireShow = WiresScreen.CARD_PAGE; a.render(); }));
         a.space(a.content, 8);
         if (WiresScreen.cardTab(a, objectCode)) return;
-        if ("UD.X073".equals(objectCode) && MoreScreen.engineering(a)) {
-            a.label(a.content, "47 contacts in the composition; 26 active findings in the statement.");
-            a.space(a.content, 6);
-        }
         if ("connectors".equals(a.section)) {
             for (ContentValues k : kids) {
                 String code = s(k, "name");
@@ -145,7 +142,7 @@ final class MontageScreen {
                 : Catalog.label(a, a.db.one("cabinets", a.cabinet))));
         a.space(a.content, 4);
         LinearLayout results = a.col();
-        EditText field = WiresScreen.searchField(a, "Find a breakup, equipment, contact or wire", search, v -> search = v, () -> fillCabinetSearch(a, results, snap));
+        EditText field = WiresScreen.searchField(a, "Find a connector, device, pin or wire", search, v -> search = v, () -> fillCabinetSearch(a, results, snap));
         field.setContentDescription("Search the cabinet directory");
         a.content.addView(field, a.lp());
         a.content.addView(results, a.lp());
@@ -153,7 +150,7 @@ final class MontageScreen {
         Db.Summary totals = a.db.summary(a.cabinet);
         if (totals.parts + totals.wires == 0) {
             LinearLayout welcome = a.card(a.content);
-            a.label(welcome, "The directory is not yet connected to this copy.");
+            a.label(welcome, "This cabinet has no parts or wiring data yet.");
             a.btn(welcome, "Import parts CSV", () -> MoreScreen.openFile(a, REQ_PARTS), true); a.btn(welcome, "Import wiring CSV", () -> MoreScreen.openFile(a, REQ_WIRES), false);
         }
         dashboard(a, CabinetWork.cabinetProgress(a.db, a.cabinet), totals);
@@ -166,9 +163,9 @@ final class MontageScreen {
         }
         // whole-cabinet views after the stages, in one group
         a.caption(a.content, "The entire cabinet");
-        a.item(a.content, R.drawable.ic_tab_nodes, "Cabinet parts", "wood of subassemblies and equipment", () -> TreeScreen.open(a));
-        a.item(a.content, R.drawable.ic_list, "Remaining work", "what's left over the entire cabinet", () -> renderRemaining(a));
-        if (totals.toVerify > 0) a.label(a.content, "Check against the source: " + totals.toVerify + " lineline: Statement may not be complete.");
+        a.item(a.content, R.drawable.ic_tab_nodes, "Cabinet parts", "Browse the assembly tree and equipment", () -> TreeScreen.open(a));
+        a.item(a.content, R.drawable.ic_list, "Remaining work", "Review unfinished tasks across all stages", () -> renderRemaining(a));
+        if (totals.toVerify > 0) a.label(a.content, "Check against the source: " + totals.toVerify + " rows. The list may be incomplete.");
     }
 
     /** Truthful cabinet progress: % of counted montage operations, never QC or acceptance. */
@@ -176,24 +173,24 @@ final class MontageScreen {
         LinearLayout c = a.card(a.content);
         LinearLayout head = a.row();
         TextView pct = a.text(p.percentText(), 34, p.complete() ? OK : INK, true);
-        pct.setContentDescription("Installation completed on " + (p.percent() < 0 ? "unknown" : p.percent() + " %"));
+        pct.setContentDescription("Installation progress: " + (p.percent() < 0 ? "unknown" : p.percent() + " %"));
         head.addView(pct);
         LinearLayout side = a.col(); side.setPadding(a.dp(14), 0, 0, 0);
-        side.addView(a.text("Installation completed", 15, INK, true));
-        side.addView(a.text(p.total() == 0 ? "No work defined" : p.done() + " of " + p.total() + " number of transactions left " + p.remaining(), 13, SUB, false));
+        side.addView(a.text("Installation progress", 15, INK, true));
+        side.addView(a.text(p.total() == 0 ? "No work defined" : p.done() + " of " + p.total() + " operations complete · remaining: " + p.remaining(), 13, SUB, false));
         head.addView(side, a.weight());
         c.addView(head); a.space(c, 8);
         c.addView(a.bar(p.done(), p.total(), p.complete() ? OK : ACCENT), a.lp()); a.space(c, 10);
-        if (p.milestones > 0) a.stat(c, "Collection units collected", p.milestonesDone, p.milestones, "");
-        if (p.installations > p.milestones) a.stat(c, "Cells and equipment installed", p.installed - p.milestonesDone, p.installations - p.milestones, "");
-        if (p.ends > 0) a.stat(c, "Wiring ends connected", p.endsDone, p.ends, "");
-        if (p.special > 0) a.stat(c, "Marking of backup wires", p.specialDone, p.special, "");
+        if (p.milestones > 0) a.stat(c, "Assemblies complete", p.milestonesDone, p.milestones, "");
+        if (p.installations > p.milestones) a.stat(c, "Parts and devices installed", p.installed - p.milestonesDone, p.installations - p.milestones, "");
+        if (p.ends > 0) a.stat(c, "Wire ends connected", p.endsDone, p.ends, "");
+        if (p.special > 0) a.stat(c, "Sleeves and end finishing", p.specialDone, p.special, "");
         long reports = a.db.remarks(a.cabinet, false);
         LinearLayout warnings = a.row();
         if (totals.toVerify > 0) warnings.addView(a.badge("Check against the source", WARN, WARN_BG));
         if (reports > 0) a.addBadge(warnings, a.badge("Observations: " + reports, WARN, WARN_BG));
         if (warnings.getChildCount() > 0) { c.addView(warnings); a.space(c, 6); }
-        c.addView(a.text("1 0 is all recorded installation operations. This is not an electrical check or a non-admission check by the TCI.", 12, SUB, false));
+        c.addView(a.text("100% means all listed installation tasks are marked complete. It does not certify electrical testing or quality acceptance.", 12, SUB, false));
     }
 
     static void stageCard(MainActivity a, String name, CabinetWork.Progress p, Runnable open) {
@@ -241,13 +238,13 @@ final class MontageScreen {
         int left = 0;
         for (int w : s.warnUnmarked) { CabinetWork.Progress p = CabinetWork.progress(a.db, a.cabinet, w); left += p.installations - p.installed; }
         if (left > 0) {
-            TextView w = a.text("Not initially noted \"Approved» " + stages(s.warnUnmarked) + ": " + left + ". You can mark, you can check that the product is still in place.", 15, WARN, false);
+            TextView w = a.text("Unconfirmed tasks in " + stages(s.warnUnmarked) + ": " + left + ". Verify installation before confirming the next stage.", 15, WARN, false);
             w.setPadding(a.dp(10), a.dp(8), a.dp(10), a.dp(8)); w.setBackground(a.shape(WARN_BG, 10)); a.content.addView(w, a.lp()); a.space(a.content, 6);
         }
         // a stage with parts of its own in the type's model (model.json tree)
         if (CabinetScreen.stagesInModel(a).contains(st)) a.btn(a.content, "Show stage in 3D", () -> CabinetScreen.openStage(a, st), false);
         if (s.wireList.isEmpty() && progress.ends + progress.special > 0) {
-            a.btn(a.content, "Wiring of conductors", () -> WireByWireScreen.open(a, "pstage:" + st), true); a.space(a.content, 6);
+            a.btn(a.content, "Wire-by-wire connection", () -> WireByWireScreen.open(a, "pstage:" + st), true); a.space(a.content, 6);
         }
         Map<String, ContentValues> rows = rows(a);
         Set<String> absent = prof.absent(a.db, a.cabinet), covered = new HashSet<>();
@@ -265,7 +262,7 @@ final class MontageScreen {
             if (s.cards.contains(m.code) || !present(a, m, m.code, absent)) continue;
             if ("device".equals(m.card)) {
                 // a device is a button to its own card even when it names its composition row (part — the synonym of the row)
-                if (!equipment) a.caption(a.content, "Equipment · precise configuration");
+                if (!equipment) a.caption(a.content, "Required equipment");
                 equipment = true;
                 a.btn(a.content, m.code + " · " + WiresScreen.deviceName(a, m.code), () -> openFromList(a, m.code), false);
                 continue;
@@ -283,7 +280,7 @@ final class MontageScreen {
         }
         for (Map.Entry<String, List<TypePackage.Mark>> u : units.entrySet()) elements(a, prof, u.getKey(), u.getValue(), rows, covered);
         reference(a, prof, s.reference, rows);
-        if (!s.norms.isEmpty()) { a.caption(a.content, "SB specifications"); LinearLayout c = a.card(a.content); for (String n : s.norms) a.label(c, n); }
+        if (!s.norms.isEmpty()) { a.caption(a.content, "Assembly requirements"); LinearLayout c = a.card(a.content); for (String n : s.norms) a.label(c, n); }
         if (!s.wireList.isEmpty()) {
             List<ContentValues> wires = new ArrayList<>(); Map<Long, Integer> att = new HashMap<>();
             for (ContentValues w : a.db.wires(a.cabinet)) { int ends = prof.ends(w, st - 1); if (ends != 0) { wires.add(w); att.put(Db.id(w), ends); } }
@@ -294,10 +291,10 @@ final class MontageScreen {
 
     /** «на этапе 1», «на этапах 1–5», «на этапах 1, 3». */
     static String stages(List<Integer> n) {
-        if (n.size() == 1) return "during phase " + n.get(0);
+        if (n.size() == 1) return "stage " + n.get(0);
         boolean run = n.size() > 2;
         for (int k = 1; k < n.size(); k++) if (n.get(k) != n.get(k - 1) + 1) run = false;
-        return "phases " + (run ? n.get(0) + "–" + n.get(n.size() - 1) : TextUtils.join(", ", n));
+        return "stages " + (run ? n.get(0) + "–" + n.get(n.size() - 1) : TextUtils.join(", ", n));
     }
 
     /** A card or mark of this cabinet: a node of its tree, or a mark of a row it has (a car variant may lack one). */
@@ -340,7 +337,7 @@ final class MontageScreen {
         List<String> el = elementCodes(a, prof, code, rows);
         int on = 0;
         for (String e : el) if (a.db.objectInstalled(a.cabinet, e)) on++;
-        if (!el.isEmpty()) a.label(c, ("panel".equals(prof.card(code)) ? "Panel Elements are installed: " : "Elements installed: ") + on + " of " + el.size() + " · open ›");
+        if (!el.isEmpty()) a.label(c, ("panel".equals(prof.card(code)) ? "Panel components installed: " : "Components installed: ") + on + " of " + el.size() + " · open ›");
     }
 
     /**
@@ -350,14 +347,14 @@ final class MontageScreen {
     private static void elements(MainActivity a, CabinetProfile prof, String unit, List<TypePackage.Mark> marks, Map<String, ContentValues> rows, Set<String> covered) {
         int on = 0;
         for (TypePackage.Mark m : marks) if (a.db.objectInstalled(a.cabinet, m.code)) on++;
-        a.caption(a.content, "Elements · installed " + on + " of " + marks.size());
+        a.caption(a.content, "Components installed: " + on + " of " + marks.size());
         for (TypePackage.Mark m : marks) { LinearLayout c = a.card(a.content); fillPart(a, c, rows.get(m.part())); }
         List<String> names = new ArrayList<>();
         for (ContentValues p : a.db.allParts(a.cabinet))
             if (unit.equals(assemblyOf(a, p)) && !covered.contains(s(p, "source_key")) && prof.notApplied(s(p, "source_key")).isEmpty())
                 names.add(s(p, "name") + " — " + fmt(Db.d(p, "required")) + " " + s(p, "unit"));
         if (names.isEmpty()) return;
-        a.caption(a.content, "Reference · hardening, without marks");
+        a.caption(a.content, "Fasteners · reference only");
         a.label(a.content, TextUtils.join("\n", names));
     }
 
@@ -366,9 +363,9 @@ final class MontageScreen {
         List<String> lines = new ArrayList<>();
         for (String k : keys) { ContentValues p = rows.get(k); if (p != null) lines.add((s(p, "pos").isEmpty() ? "" : "Pos. " + s(p, "pos") + " — ") + s(p, "name") + " — " + fmt(Db.d(p, "required")) + " " + s(p, "unit")); }
         if (lines.isEmpty()) return;
-        a.caption(a.content, "Hardening and materials · reference, without marks");
+        a.caption(a.content, "Fasteners and materials · reference only");
         LinearLayout c = a.card(a.content); a.label(c, TextUtils.join("\n", lines));
-        c.addView(a.text("Number - for the entire specification control" + (prof.pkg == null ? "" : " " + prof.pkg.designation), 14, SUB, false));
+        c.addView(a.text("Quantities cover the full parts list." + (prof.pkg == null ? "" : " " + prof.pkg.designation), 14, SUB, false));
     }
 
     /** Search returns physical destinations rather than an unrelated table of wires. */
@@ -376,7 +373,7 @@ final class MontageScreen {
         box.removeAllViews();
         String query = search.trim();
         if (query.isEmpty()) return;
-        a.caption(box, "What to Open");
+        a.caption(box, "Search results");
         int count = 0;
         for (ContentValues n : snap.nodes) {
             String code = s(n, "name");
@@ -407,7 +404,7 @@ final class MontageScreen {
                 a.btn(box, WiresScreen.designation(w) + " · " + WiresScreen.endText(w, !chooseB) + " ↔ " + WiresScreen.endText(w, chooseB) + " ›", () -> WiresScreen.openContact(a, destination, Db.id(w)), false);
             }
         }
-        if (connectionMatches > 30) a.label(box, "Found " + connectionMatches + " please specify the contact or designation (first 30)).");
+        if (connectionMatches > 30) a.label(box, "Found " + connectionMatches + " connections. Showing the first 30. Refine the pin or designation.");
         if (count + connectionMatches == 0) a.label(box, "No matches. Try a designator, name or contact number.");
     }
 
@@ -439,7 +436,7 @@ final class MontageScreen {
             if (!missing) continue;
             if (!extraHeading) {
                 a.caption(a.content, "Other locations and special operations");
-                a.label(a.content, "The items on the statement without a separate card. No backup space is made up.");
+                a.label(a.content, "These rows have no separate item card. Locations are shown only when listed.");
                 extraHeading = true;
             }
             WiresScreen.wireCard(a, a.content, wire, Collections.emptyList());
@@ -449,7 +446,7 @@ final class MontageScreen {
         if(prof==null){for(String code:CabinetWork.functionalObjects(a.db,a.cabinet))if(!a.db.objectInstalled(a.cabinet,code))a.btn(a.content,a.db.objectLabel(a.cabinet,code)+" ›",()->openObject(a, code),false);}
         else{Set<String> absent=prof.absent(a.db,a.cabinet);
             for(CabinetProfile.Stage s:prof.stages)for(TypePackage.Mark m:s.marks)if(!absent.contains(m.code)&&!a.db.objectInstalled(a.cabinet,m.code))a.btn(a.content,a.db.objectLabel(a.cabinet,m.code)+" ›",()->openObject(a, m.code),false);}
-        a.label(a.content, "The marks refer to the lines available. The completeness of the factory documentation is not confirmed.");
+        a.label(a.content, "Marks apply only to listed rows. Verify that the source documents are complete.");
     }
 
     /** A mark of «Не выполнено»: its node, or the stage that carries a composition row. */
@@ -465,7 +462,7 @@ final class MontageScreen {
         String card = prof == null ? "" : prof.card(name);
         if (id >= 0) {
             // an assembly unit or a panel opens on its composition, equipment and connectors on their wires
-            a.node = id; a.page = "nodes"; a.section = ("unit".equals(card)||"panel".equals(card)||name.startsWith("Панель в сборе"))?"parts":"wires"; a.sectionAuto = true; a.nodeWireFilter = "all"; a.partFilter = "all"; a.highlightWire = -1;
+            a.node = id; a.page = "nodes"; a.section = ("unit".equals(card)||"panel".equals(card)||!CabinetWork.panelLabel(name).equals(name))?"parts":"wires"; a.sectionAuto = true; a.nodeWireFilter = "all"; a.partFilter = "all"; a.highlightWire = -1;
             a.pinSearch=null; a.otherFilter = ""; a.wireShow = PAGE; a.render();
         } else if("none".equals(card)){a.page="stage";a.node=-1;a.stage=prof.mark(name).stage;a.render();} else WiresScreen.openDevice(a, name);
     }
@@ -481,23 +478,23 @@ final class MontageScreen {
         r.addView(a.text((stage > 0 ? stage + ". " : "") + shownName, 17, INK, true), a.weight());
         a.addBadge(r, a.text("›",22,SUB,true));l.addView(r);
         if(CabinetWork.functional(nodeName))a.label(l,a.db.objectInstalled(a.cabinet,nodeName)?"Installed":"Pending installation");
-        if(st[4]>0)a.label(l,"Not connected: "+st[3]+" pending");
+        if(st[4]>0)a.label(l,"Connections pending: "+st[3]);
         l.setOnClickListener(v -> { a.node = id; a.section = "wires"; a.sectionAuto = true; a.nodeWireFilter = "all"; a.partFilter = "all"; a.highlightWire = -1; a.pinSearch=null; a.otherFilter = ""; a.wireShow = WiresScreen.CARD_PAGE; a.render(); });
     }
 
     static void addNode(MainActivity a, long parent) {
         LinearLayout f = a.form();
-        EditText name = a.field(f, "Node/device name (e.g)", "", false, false);
+        EditText name = a.field(f, "Assembly or device name", "", false, false);
         CabinetGuard target=new CabinetGuard(a);
         String expected=parent<0?null:CabinetGuard.fingerprint(a.db.one("assemblies",parent));
-        AlertDialog dialog=a.sheet(new AlertDialog.Builder(a).setTitle(parent < 0 ? "New stage / knot" : "New knot inside")
+        AlertDialog dialog=a.sheet(new AlertDialog.Builder(a).setTitle(parent < 0 ? "New stage or assembly" : "New subassembly")
                 .setView(f).setNegativeButton("Cancel", null).setPositiveButton("Add", null));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if (str(name).isEmpty()) { name.setError("Enter name"); return; }
             if (!target.apply(a,()->{
                 if (parent>=0) CabinetGuard.sameRow(a.db,"assemblies",parent,a.cabinet,expected);
                 if (a.db.findNode(a.cabinet,str(name))>=0)
-                    throw new IllegalArgumentException("That's the name already in this cabinet.");
+                    throw new IllegalArgumentException("A cabinet item already has this name.");
                 AssemblyRemoval.checkName(a.db,a.cabinet,str(name));
                 a.db.addNode(a.cabinet,parent,str(name),800,"","");
             })) return;
@@ -509,13 +506,13 @@ final class MontageScreen {
     static void editNode(MainActivity a, ContentValues n) {
         LinearLayout f = a.form();
         EditText name = a.field(f, "Name", s(n, "name"), false, false);
-        EditText hint = a.field(f, "A clue (what is done at the stage))", s(n, "hint"), false, true);
-        EditText match = a.field(f, "Additional symbols for equipment for connections (by decimal place, e.g. JH, 9 - 9)", s(n, "match_prefixes"), false, false);
-        a.label(f, "The knot connections are searched by its name and by these symbols.");
+        EditText hint = a.field(f, "Stage instructions", s(n, "hint"), false, true);
+        EditText match = a.field(f, "Additional device prefixes (comma-separated, e.g. K1, X1)", s(n, "match_prefixes"), false, false);
+        a.label(f, "Connections are matched by the assembly name and these prefixes.");
         CabinetGuard target=new CabinetGuard(a);
         AlertDialog dlg = a.sheet(new AlertDialog.Builder(a).setTitle("Assembly").setView(a.scroll(f))
                 .setNegativeButton("Cancel", null).setPositiveButton("Save", null)
-                .setNeutralButton("Add Add Add", (d, w) -> {
+                .setNeutralButton("Add subassembly", (d, w) -> {
                     if (target.current(a)) addNode(a, Db.id(n));
                     else a.toast("Open the cabinet again.");
                 }));
@@ -528,10 +525,10 @@ final class MontageScreen {
             } catch (IllegalStateException | IllegalArgumentException e) {
                 name.setError(e.getMessage());
             } catch (android.database.sqlite.SQLiteException e) {
-                name.setError("Change not saved. Check the space.");
+                name.setError("Could not save changes. Check available storage.");
             }
         });
-        Button del = a.button("Remove Node", () -> {
+        Button del = a.button("Remove assembly", () -> {
             dlg.dismiss();
             AssemblyRemoval.confirm(a,target,n);
         }, false);
@@ -557,9 +554,9 @@ final class MontageScreen {
     private static String undo(MainActivity a,long entry,String key) {
         try {
             String label = a.db.undoMark(a.cabinet,entry,key);
-            if (label == null) a.toast("This mark has already been cancelled.");
+            if (label == null) a.toast("This mark was already undone.");
             return label;
-        } catch (IllegalStateException e) { a.alert("Mark not cancelled", e.getMessage()); return null; }
+        } catch (IllegalStateException e) { a.alert("Could not undo mark", e.getMessage()); return null; }
     }
 
     /** Undo strip above the tab bar: the latest mark of this cabinet and one tap to revert it. */
@@ -616,7 +613,7 @@ final class MontageScreen {
         java.util.Calendar day = java.util.Calendar.getInstance();
         day.set(java.util.Calendar.HOUR_OF_DAY, 0); day.set(java.util.Calendar.MINUTE, 0); day.set(java.util.Calendar.SECOND, 0); day.set(java.util.Calendar.MILLISECOND, 0);
         List<ContentValues> log=a.db.markLog(a.cabinet,day.getTimeInMillis(),Integer.MAX_VALUE);
-        a.label(a.content, "Changes to Today: " + log.size() + ". Cancellation returns previous state of last mark; the cancelled mark remains in the journal.");
+        a.label(a.content, "Changes today: " + log.size() + ". Undo restores the previous state and keeps both actions in the log.");
         ContentValues undoable = a.db.lastUndoable(a.cabinet);
         if (undoable!=null) a.btn(a.content,"Undo last mark",undoAction(a,undoable),true);
         LinearLayout out = a.row();
@@ -643,7 +640,7 @@ final class MontageScreen {
                     list.addView(r);
                 }
                 if (limit<log.size()) {
-                    more.setText("Show More · "+limit+" of "+log.size());
+                    more.setText("Show more · "+limit+" of "+log.size());
                     list.addView(more,a.lp());
                 }
             };
@@ -652,7 +649,7 @@ final class MontageScreen {
         }
         // parameters corrected at the cabinet (length, section, mark…) and by imports: newest first, was → now
         List<ContentValues> fixes = a.db.corrections(a.cabinet);
-        a.caption(a.content, "Correction of parameters");
+        a.caption(a.content, "Parameter changes");
         LinearLayout fx = a.card(a.content);
         if (fixes.isEmpty()) a.label(fx, "No corrections.");
         SimpleDateFormat stamp = new SimpleDateFormat("dd.MM HH:mm", Locale.ROOT);
@@ -677,11 +674,11 @@ final class MontageScreen {
             case "length": return "Length";
             case "section": return "Cross-section";
             case "cable_mark": return "Make";
-            case "termin_a": return "The tip from where";
-            case "termin_b": return "The tip is where";
+            case "termin_a": return "Termination at A";
+            case "termin_b": return "Termination at B";
             case "note": return "Note";
-            case "done_a": return "Start Mark";
-            case "done_b": return "End Mark";
+            case "done_a": return "End A mark";
+            case "done_b": return "End B mark";
             default: return field;
         }
     }
@@ -718,31 +715,29 @@ final class MontageScreen {
         String missing="";
         CabinetProfile prof=assembly&&!done?CabinetWork.route(a.db,a.cabinet):null;
         if(prof!=null){List<String> el=elementCodes(a,prof,code,rows(a));int off=0;for(String e:el)if(!a.db.objectInstalled(a.cabinet,e))off++;
-            if(off>0)missing="\n\nNot marked \"Accided\" at element: "+off+" of "+el.size()+". You can confirm it, check it out.";}
+            if(off>0)missing="\n\nNot marked installed: "+off+" of "+el.size()+" components. Check them before confirming the assembly.";}
         String more=missing;
-        return a.toggle((done?(assembly?"Assembly complete":"Installed"):assembly?confirm:"Mark: Established")+suffix,done,()->{
+        return a.toggle((done?(assembly?"Assembly complete":"Installed"):assembly?confirm:"Mark installed")+suffix,done,()->{
             if(!done&&!assembly){apply.run();return;}
-            a.confirm(done?"Clear mark?":confirm+"?",name+(done?": mark to be removed and recorded in the journal.":": mark to be recorded in the installation log."+more),done?"Clear mark":confirm,apply);
+            a.confirm(done?"Clear mark?":confirm+"?",name+(done?": this will clear the mark and record the change in the log.":": this mark will be recorded in the installation log."+more),done?"Clear mark":confirm,apply);
         });
     }
     static void renderNodeParts(MainActivity a, List<ContentValues> parts) {
         for(ContentValues p:parts){LinearLayout c=a.card(a.content);fillPart(a, c,p);}
-        if(parts.isEmpty())a.label(a.content,"No individual composition is identified by source.");
+        if(parts.isEmpty())a.label(a.content,"No separate parts list is provided for this item.");
     }
 
     /**
      * The card's title with a visible «⋮» (fitter-hmi: «удержанием или ⋮»; the hold stays as a shortcut): a remark, and
-     * «Показать в 3D» when the cabinet model has the object — otherwise the menu says it is not in the model.
+     * «Показать в 3D» when the cabinet model has the object — otherwise omit the action.
      */
     static LinearLayout withMore(MainActivity a, android.view.View title, String code, String what, Runnable remark) {
         LinearLayout head=a.row();head.addView(title,a.weight());
         Button more=a.button("⋮",()->{
             List<String> names=new ArrayList<>();List<Runnable> acts=new ArrayList<>();
             names.add("Comment…");acts.add(remark);
-            boolean placed=false;
-            if(CabinetModelRepository.installed(a))try{placed=!CabinetScreen.cardNodes(a,CabinetModelRepository.scene(a),code).isEmpty();}catch(UdxModelRepository.Missing ignored){}
-            if(placed){names.add("Show in 3D ›");acts.add(()->CabinetScreen.showInModel(a,code));}
-            else{names.add("3D model isn't here.");acts.add(()->{});}
+            Runnable model = WiresScreen.modelAction(a, code);
+            if (model != null) { names.add("Show in 3D ›"); acts.add(model); }
             a.choose(what,names,acts);
         },false);
         more.setPadding(0,0,0,0);more.setContentDescription("Actions: "+what);
@@ -777,8 +772,8 @@ final class MontageScreen {
         List<ContentValues> items = a.db.rows("passport_items", "part_id=?", new String[]{"" + part}, null, null);
         if (items.isEmpty()) return "";
         int[] sc = a.db.serialCounts(items.get(0));
-        if (!Db.b(items.get(0), "serial_mode")) return "No number in passport";
-        return "Number in passport " + (sc[0] + sc[1]) + "/" + (sc[0] + sc[1] + sc[2]);
+        if (!Db.b(items.get(0), "serial_mode")) return "No serial number required";
+        return "Serial numbers recorded: " + (sc[0] + sc[1]) + "/" + (sc[0] + sc[1] + sc[2]);
     }
 
     static void editPart(MainActivity a, ContentValues old) {
@@ -787,25 +782,25 @@ final class MontageScreen {
         EditText pos = a.field(f, "Specification item", old == null ? "" : s(old, "pos"), false, false);
         EditText des = a.field(f, "Symbol", old == null ? "" : s(old, "designation"), false, false);
         EditText name = a.field(f, "Name", old == null ? "" : s(old, "name"), false, true);
-        EditText type = a.field(f, "Type (Child. / Standard. / Other.sed. / Mat.)", old == null ? "" : s(old, "part_type"), false, false);
+        EditText type = a.field(f, "Type (part, standard item, other item or material)", old == null ? "" : s(old, "part_type"), false, false);
         EditText unit = a.field(f, "Unit of measurement", old == null ? "pcs" : s(old, "unit"), false, false);
         EditText req = a.field(f, "Required by specification", old == null ? "" : fmt(Db.d(old, "required")), true, false);
         EditText got = a.field(f, "Received from warehouse", old == null ? "0" : fmt(Db.d(old, "received")), true, false);
         EditText mnt = a.field(f, "Installation", old == null ? "0" : fmt(Db.d(old, "mounted")), true, false);
         EditText note = a.field(f, "Note", old == null ? "" : s(old, "note"), false, false);
         boolean inPass = old != null && !a.db.rows("passport_items", "part_id=?", new String[]{"" + Db.id(old)}, null, "1").isEmpty();
-        CheckBox pass = new CheckBox(a); pass.setText("Entered technology passport"); pass.setChecked(inPass); pass.setTextSize(15); f.addView(pass);
+        CheckBox pass = new CheckBox(a); pass.setText("Include in equipment records"); pass.setChecked(inPass); pass.setTextSize(15); f.addView(pass);
         Spinner verify = verifySpinner(a,f,old==null?ImportModel.V_NOSRC:s(old,"verify"));
         if (old != null && !s(old, "source_file").isEmpty())
             a.label(f, "Source: " + s(old, "source_file") + ", line " + s(old, "source_row") + (s(old, "source_ref").isEmpty() ? "" : ", " + s(old, "source_ref")));
-        AlertDialog.Builder bld = new AlertDialog.Builder(a).setTitle(old == null ? "New Position" : "Position of the composition").setView(a.scroll(f))
+        AlertDialog.Builder bld = new AlertDialog.Builder(a).setTitle(old == null ? "New part" : "Parts list entry").setView(a.scroll(f))
                 .setNegativeButton("Cancel", null).setPositiveButton("Save", null);
         AlertDialog dlg = bld.create();
         dlg.setOnShowListener(x -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
-                if (str(name).isEmpty()) throw new IllegalArgumentException("Give me the name.");
+                if (str(name).isEmpty()) throw new IllegalArgumentException("Enter a part name.");
                 String r = ImportModel.decimal(str(req), "Required"), g = ImportModel.decimal(str(got), "Received"), m = ImportModel.decimal(str(mnt), "Installation");
-                if (r.isEmpty()) throw new IllegalArgumentException("Please indicate the number required");
+                if (r.isEmpty()) throw new IllegalArgumentException("Enter the required quantity.");
                 ContentValues cv = new ContentValues();
                 cv.put("pos", str(pos)); cv.put("designation", str(des)); cv.put("name", str(name)); cv.put("part_type", str(type));
                 cv.put("unit", str(unit).isEmpty() ? "pcs" : str(unit)); cv.put("required", Double.parseDouble(r));
@@ -822,7 +817,7 @@ final class MontageScreen {
                         a.db.setPartInPassport(a.cabinet,a.db.one("parts",id),pass.isChecked());
                         if (!pass.isChecked() && !a.db.rows("passport_items","part_id=?",
                                 new String[]{""+id},null,"1").isEmpty())
-                            throw new IllegalStateException("The position has factory numbers.");
+                            throw new IllegalStateException("This part already has serial numbers.");
                     }
                 })) { dlg.dismiss(); a.render(); }
             } catch (IllegalArgumentException ex) { a.toast(ex.getMessage()); }
@@ -871,10 +866,10 @@ final class MontageScreen {
         }
         checkBlock(a, "Missing from warehouse", shortage, BAD);
         checkBlock(a, "Not installed", notMounted, WARN);
-        checkBlock(a, "Uncompleted Disconnect Operations in this Node", unfinished, WARN);
+        checkBlock(a, "Unfinished wiring tasks in this assembly", unfinished, WARN);
         checkBlock(a, "Document verification required", verify, WARN);
         if (shortage.isEmpty() && notMounted.isEmpty() && unfinished.isEmpty())
-            a.label(a.content, "All the loading items and operations of the subassembly have been completed.");
+            a.label(a.content, "All listed parts and tasks in this assembly are complete.");
     }
 
     static void checkBlock(MainActivity a, String title, List<String> items, int color) {
@@ -883,6 +878,6 @@ final class MontageScreen {
         LinearLayout r = a.row(); r.addView(a.text(title, 15, INK, true), a.weight()); a.addBadge(r, a.badge("" + items.size(), color, color == BAD ? BAD_BG : WARN_BG)); l.addView(r);
         a.space(l, 4);
         int n = 0;
-        for (String s : items) { if (n++ >= 200) { a.label(l, "and then " + (items.size() - 200)); break; } TextView t = a.text("• " + s, 14, INK, false); l.addView(t); a.space(l, 3); }
+        for (String s : items) { if (n++ >= 200) { a.label(l, "Additional items: " + (items.size() - 200)); break; } TextView t = a.text("• " + s, 14, INK, false); l.addView(t); a.space(l, 3); }
     }
 }

@@ -24,3 +24,41 @@ td input:not([type=checkbox]) { box-sizing: border-box; width: 100%; min-width: 
 td label { display: inline-flex; gap: .3rem; align-items: center; margin-inline-end: .5rem; }
 td small { display: block; opacity: .8; }
 #more { margin-top: .75rem; }
+footer { max-width: 1200px; margin: auto; padding: 0 1rem 1rem; color: #355468; font-size: .9rem; }
+footer summary { min-height: 2rem; max-width: 100%; line-height: 1.5; }
+footer summary:focus-visible { outline: 3px solid #aa5700; outline-offset: 2px; }
+footer pre { white-space: pre-wrap; overflow-wrap: anywhere; color: #17212c; }
+
+/* Keep both contacts and the work fields in view on a phone. */
+@media (max-width: 760px) {
+    header { padding-block: 1rem; }
+    main { padding: .8rem; }
+    .toolbar, #new-panel, #location-note { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+    .toolbar label, .toolbar button, form label { min-width: 0; }
+    button, select, input:not([type=checkbox]) { min-height: 44px; width: 100%; min-width: 0; box-sizing: border-box; font-size: 1rem; }
+    #new-panel { grid-column: 1 / -1; grid-row: 2; }
+    .files .file { grid-column: 1 / -1; grid-row: 3; }
+    #export { grid-column: 1 / -1; }
+    #status { margin-block: .6rem; }
+    .filters { grid-template-columns: minmax(0, 1fr) minmax(7.5rem, .7fr); }
+    #progress { padding: 0; font-size: .9rem; }
+    #location-note button { grid-column: 1 / -1; }
+    .table-wrap { background: transparent; border: 0; }
+    table { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tbody { display: grid; gap: .8rem; }
+    tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #fff; border: 1px solid #b9c9d6; border-radius: .5rem; overflow: hidden; }
+    td { padding: .5rem .7rem; overflow-wrap: anywhere; min-width: 0; }
+    td::before { content: attr(data-label); display: block; margin-bottom: .2rem; color: #355468; font-size: .8rem; font-weight: 600; }
+    td:first-child, td:nth-child(4), td:last-child { grid-column: 1 / -1; }
+    td:first-child { background: #ddeaf0; color: #17364b; font-size: 1.1rem; font-weight: 700; }
+    td:first-child::before { display: inline-block; margin: 0 .6rem 0 0; }
+    td:nth-child(2), td:nth-child(3) { font-weight: 600; }
+    td:nth-child(4) { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+    td:nth-child(4)::before { margin: 0 auto 0 0; }
+    td label { min-height: 44px; padding-inline: .55rem; margin: 0; border-radius: .4rem; background: #e6f4f8; cursor: pointer; }
+    td input[type=checkbox] { width: 1.4rem; height: 1.4rem; }
+    td:nth-child(5) { grid-column: 1 / -1; }
+    td:last-child { border-bottom: 0; }
+    td input:not([type=checkbox]) { min-width: 0; }
+}

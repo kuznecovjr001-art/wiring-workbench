@@ -83,7 +83,7 @@ final class WiresScreen {
     }
 
     static final String[][] WIRE_FILTERS = {{"all", "All"}, {"left", "Remaining"}, {"top", "Upper connectors UD.X071–079"}, {"la", "LA.A01"},
-            {"inside", "Inside"}, {"bottom", "Lower connectors UD.X080–082"}, {"pe", "Earthing · PE and screens"}, {"special", "Screen · Reserve · Free end"}, {"verify", "Check against the source"}};
+            {"inside", "Inside"}, {"bottom", "Lower connectors UD.X080–082"}, {"pe", "Grounding · PE and shields"}, {"special", "Shield · Spare · Open end"}, {"verify", "Check against the source"}};
 
     static void renderWires(MainActivity a) {
         List<ContentValues> all = a.db.wires(a.cabinet);
@@ -94,9 +94,9 @@ final class WiresScreen {
         LinearLayout sum = a.card(a.content);
         a.stat(sum, "Connections complete", complete, all.size(), "");
         a.stat(sum, "Operations complete", endsDone, ends, "");
-        if (a.allRowsCheck) { LinearLayout r = a.row(); r.addView(a.badge("All lines: check the document", WARN, WARN_BG)); sum.addView(r); }
+        if (a.allRowsCheck) { LinearLayout r = a.row(); r.addView(a.badge("All rows need source review", WARN, WARN_BG)); sum.addView(r); }
         LinearLayout actions = a.row();
-        a.rowButton(actions, "+ Connect", () -> editWire(a, null), true);
+        a.rowButton(actions, "+ Connection", () -> editWire(a, null), true);
         a.rowButton(actions, "Import wiring CSV", () -> MoreScreen.openFile(a, REQ_WIRES), false);
         a.content.addView(actions);
         a.btn(a.content, "Wire-by-wire connection", () -> WireByWireScreen.open(a, ""), true);
@@ -106,7 +106,7 @@ final class WiresScreen {
         a.rowButton(modes, a.toggle("Equipment", a.deviceList, () -> { a.deviceList = !a.deviceList; a.wireShow = PAGE; a.render(); }));
         a.content.addView(modes); a.space(a.content, 8);
         LinearLayout listBox = a.col();
-        EditText search = searchBox(a, "Search: cable, conductor, break, contact (2002.X077 a3))", () -> fillWireList(a, listBox, all));
+        EditText search = searchBox(a, "Search cable, wire, device or contact (X1:2)", () -> fillWireList(a, listBox, all));
         a.content.addView(search, a.lp()); a.space(a.content, 8);
         if (!a.deviceList) { a.content.addView(a.chips(WIRE_FILTERS, a.wireFilter, k -> { a.wireFilter = k; a.wireShow = PAGE; a.render(); })); a.space(a.content, 8); }
         a.content.addView(listBox, a.lp());
@@ -216,7 +216,7 @@ final class WiresScreen {
     static void openContact(MainActivity a, String dev, long wireId) {
         if (CabinetLinks.available(a)) {
             ContentValues w=a.db.one("wires",wireId);
-            if (w==null || w.getAsLong("cabinet_id")!=a.cabinet) { a.toast("The string is not found in this cabinet."); return; }
+            if (w==null || w.getAsLong("cabinet_id")!=a.cabinet) { a.toast("Connection not found in this cabinet."); return; }
             String target=Wiring.normPos(dev);
             boolean from=target.equals(Wiring.normPos(s(w,"from_point")));
             boolean to=target.equals(Wiring.normPos(s(w,"to_point")));
@@ -224,7 +224,7 @@ final class WiresScreen {
                 Integer local=CabinetLinks.CONTACT.equals(a.page) && a.displayedAttachments!=null
                         ? a.displayedAttachments.get(wireId) : null;
                 if (local!=null && (local==1 || local==2)) CabinetLinks.openEnd(a,w,local==2);
-                else a.sheet(new AlertDialog.Builder(a).setTitle("What End to Open?")
+                else a.sheet(new AlertDialog.Builder(a).setTitle("Which end do you want to open?")
                         .setItems(new String[]{"From · "+endText(w,true),"To · "+endText(w,false)},
                                 (d,i)->CabinetLinks.openEnd(a,w,i==0)).setNegativeButton("Cancel",null));
                 return;
@@ -260,7 +260,7 @@ final class WiresScreen {
             a.label(a.content, description + (model.isEmpty() ? "" : " · " + model));
         }
         String z = Wiring.zoneLabel(Wiring.zone(a.device));
-        a.label(a.content, (z.isEmpty() ? "" : z + " · ") + "table connections");
+        a.label(a.content, (z.isEmpty() ? "" : z + " · ") + "connection table");
         a.space(a.content, 8);
         renderObjectSerial(a, a.device);
         objectActions(a, a.device, !wires.isEmpty());
@@ -318,8 +318,8 @@ final class WiresScreen {
                 r.addView(MainActivity.fit(queue), new LinearLayout.LayoutParams(0, a.dp(56), 1f));
             else r.addView(queue, stacked ? a.lp() : a.weight());
         }
-        Button more = a.button("More,", () -> moreActions(a, code), false);
-        more.setContentDescription("Also: printing, uniforms, 3D where it is.");
+        Button more = a.button("More ⋮", () -> moreActions(a, code), false);
+        more.setContentDescription("More actions: print, open forms or view available models.");
         int menuWidth=Math.max(a.dp(96),Math.round(more.getPaint().measureText(more.getText().toString()))
                 +more.getCompoundPaddingLeft()+more.getCompoundPaddingRight()+a.dp(6));
         LinearLayout.LayoutParams mp=wires && !stacked?new LinearLayout.LayoutParams(menuWidth,-1):a.lp();
@@ -329,13 +329,31 @@ final class WiresScreen {
         LinearLayout.LayoutParams p = a.lp(); p.topMargin = a.dp(8); a.content.addView(r, p);
     }
 
+    /** Never promise a location inside a frame-only scene. A separately imported
+     * connector can still be opened even when the cabinet has no placement for it. */
+    static Runnable modelAction(MainActivity a, String code) {
+        if (CabinetModelRepository.installed(a)) {
+            try {
+                CabinetSceneManifest scene = CabinetModelRepository.scene(a);
+                if (!CabinetScreen.cardNodes(a, scene, code).isEmpty())
+                    return () -> CabinetScreen.showInModel(a, code);
+            } catch (UdxModelRepository.Missing ignored) {
+                // A missing cabinet model does not invalidate a standalone connector.
+            }
+        }
+        if (UdxModelRepository.manifest(a, code) != null)
+            return () -> CabinetScreen.openObject(a, code, UdxScreen.SECTION);
+        return null;
+    }
+
     static void moreActions(MainActivity a, String code) {
         List<String> names = new ArrayList<>(); List<Runnable> actions = new ArrayList<>();
         names.add("Print card"); actions.add(() -> DocsScreen.printObject(a, code));
-        names.add("Other forms and P9"); actions.add(() -> DocsScreen.open(a, UdxScreen.has(code) ? "FORM-01" : "FORM-07", code));
-        if (CabinetModelRepository.installed(a)) { names.add("Show in 3D ›"); actions.add(() -> CabinetScreen.showInModel(a, code)); }
+        names.add("Other forms and reports"); actions.add(() -> DocsScreen.open(a, UdxScreen.has(code) ? "FORM-01" : "FORM-07", code));
+        Runnable model = modelAction(a, code);
+        if (model != null) { names.add("Show in 3D ›"); actions.add(model); }
         names.add("Show in connection diagram"); actions.add(() -> SchemeScreen.open(a, code));
-        names.add("Show on Setup"); actions.add(() -> showOnPanel(a, code));
+        names.add("Show on 2D layout"); actions.add(() -> showOnPanel(a, code));
         if (MoreScreen.engineering(a)) { names.add("Engineering verification"); actions.add(() -> VerifyScreen.open(a, code)); }
         a.choose(code, names, actions);
     }
@@ -359,7 +377,7 @@ final class WiresScreen {
         int before = a.content.getChildCount();
         ObjectProcess.render(a, code);
         TpScreen.renderForObject(a, code);
-        if (a.content.getChildCount() == before) a.label(a.content, "For this object, there is no composition or connection in the data; there is no process to calculate.");
+        if (a.content.getChildCount() == before) a.label(a.content, "No parts or connections are listed for this item. No work instructions are available.");
         return true;
     }
 
@@ -381,7 +399,7 @@ final class WiresScreen {
                 () -> editOneSerial(a, item, inst, a::render), false);
     }
 
-    static final String[][] NODE_FILTERS = {{"all", "All"}, {"left", "Stayed here."}, {"internal", "Inside the cabinet"}, {"la", "To LA.A01 block"}, {"special", "Screen · Reserve · Free end"}};
+    static final String[][] NODE_FILTERS = {{"all", "All"}, {"left", "Remaining here"}, {"internal", "Inside the cabinet"}, {"la", "To LA.A01 block"}, {"special", "Shield · Spare · Open end"}};
 
     /** Position + pin of the end located here ("UD.X077 : a3"); "" for a reserve attached through its cable. */
     static String hereEnd(ContentValues w, int ends) {
@@ -419,9 +437,9 @@ final class WiresScreen {
         float font = a.getResources().getConfiguration().fontScale;
         boolean stacked = a.bodyWidth() < (a.tablet() ? 450 : 350) * font;
         LinearLayout state = stacked ? a.col() : a.row();
-        a.operationsLabel = a.text("Staying here: " + left + " of " + total + " operations", 13, SUB, false);
+        a.operationsLabel = a.text("Remaining: " + left + " of " + total + " operations", 13, SUB, false);
         state.addView(a.operationsLabel, stacked ? a.lp() : a.weight());
-        if (a.allRowsCheck) state.addView(a.badge("All lines: check the document", WARN, WARN_BG));
+        if (a.allRowsCheck) state.addView(a.badge("All rows need source review", WARN, WARN_BG));
         a.content.addView(state, a.lp());
         a.displayedWires = wires; a.displayedAttachments = att;
         a.space(a.content, 6);
@@ -441,7 +459,7 @@ final class WiresScreen {
                     a.wireShow = MainActivity.PAGE;
                     a.render();
                 }).setNegativeButton("Cancel", null).show(), false);
-        orderButton.setContentDescription("Disconnecting order · " + labels[selection]);
+        orderButton.setContentDescription("Wiring order · " + labels[selection]);
         modes.addView(orderButton, a.weight());
         a.content.addView(modes, a.lp());
         a.space(a.content, 8);
@@ -450,7 +468,7 @@ final class WiresScreen {
         boolean notes="notes".equals(a.nodeWireFilter);
         if (notes && a.wireFlags==null) a.wireFlags=a.db.wireFlags(a,a.cabinet);
         boolean localFilter="left".equals(a.nodeWireFilter) || notes;
-        Button hide=a.button(localFilter?"All contacts are here.":a.hideCompleted?"Show Implementation":"Hide accomplished",()->{
+        Button hide=a.button(localFilter?"All contacts":a.hideCompleted?"Show completed":"Hide completed",()->{
             if (localFilter) { a.nodeWireFilter="all"; a.hideCompleted=false; }
             else a.hideCompleted=!a.hideCompleted;
             a.wireShow=CARD_PAGE;
@@ -458,17 +476,17 @@ final class WiresScreen {
         },false);
         hide.setTextSize(13);toolButton(a,tools,hide);
         List<ContentValues> list = new ArrayList<>();
-        Button marks=a.button("Marking of wires",()->{},false);
+        Button marks=a.button("Wire labels",()->{},false);
         if (!wires.isEmpty()) {
             marks.setTextSize(13);
-            marks.setContentDescription("Marking of current list wires");
+            marks.setContentDescription("Prepare labels for the wires on this list");
             toolButton(a,tools,marks);
         }
         List<String> counterparts=new ArrayList<>();counterparts.add("All");
         for(ContentValues w:wires){String other=owner(a,otherDevice(w,att.get(Db.id(w))));if(!other.isEmpty()&&!counterparts.contains(other))counterparts.add(other);}
         counterparts.subList(1,counterparts.size()).sort(Wiring::natCompare);
         Spinner target=new Spinner(a);target.setAdapter(new ArrayAdapter<>(a,android.R.layout.simple_spinner_dropdown_item,counterparts));
-        target.setContentDescription("Equipment on the opposite side");target.setSelection(Math.max(0,counterparts.indexOf(a.otherFilter)));
+        target.setContentDescription("Device at the other end");target.setSelection(Math.max(0,counterparts.indexOf(a.otherFilter)));
         target.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> p){} public void onItemSelected(android.widget.AdapterView<?> p,View v,int i,long id){String selected=i==0?"":counterparts.get(i);if(!selected.equals(a.otherFilter)){a.otherFilter=selected;a.render();}}});
         target.setMinimumHeight(a.dp(48));
         if (!stacked && a.tablet()) {
@@ -479,7 +497,7 @@ final class WiresScreen {
         if (!a.tablet() && !stacked) { LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(a.dp(128), -2); tp.leftMargin = a.dp(6); modes.addView(target, tp); }
         a.space(a.content, 6);
         if (!a.otherFilter.isEmpty()) {
-            Button reset = a.button("Only shown: " + a.otherFilter + "  ✕", () -> { a.otherFilter = ""; a.render(); }, false);
+            Button reset = a.button("Showing: " + a.otherFilter + "  ✕", () -> { a.otherFilter = ""; a.render(); }, false);
             a.content.addView(reset, a.lp()); a.space(a.content, 6);
         }
         for (ContentValues w : wires) {
@@ -488,7 +506,7 @@ final class WiresScreen {
             String o = otherDevice(w, ends);
             if(!notes && a.hideCompleted && Db.state(w).complete() && a.highlightWire!=Db.id(w))continue;
             o=owner(a,o);
-            if (!a.otherFilter.isEmpty() && !a.otherFilter.equals(o.isEmpty() ? (ends == 3 ? "inside subassembly" : Wiring.needsSleeve(s(w, "kind")) ? "reserve/open." : "no response") : o)) continue;
+            if (!a.otherFilter.isEmpty() && !a.otherFilter.equals(o.isEmpty() ? (ends == 3 ? "inside subassembly" : Wiring.needsSleeve(s(w, "kind")) ? "spare or open" : "no other endpoint") : o)) continue;
             boolean keep;
             switch (a.nodeWireFilter) {
                 case "left": keep = Db.remainingAt(w, ends) > 0; break;
@@ -502,7 +520,7 @@ final class WiresScreen {
             }
             if (keep) list.add(w);
         }
-        if (notes && !list.isEmpty()) a.caption(a.content,"Comments wires · "+list.size());
+        if (notes && !list.isEmpty()) a.caption(a.content,"Wires with notes · "+list.size());
         java.util.Comparator<ContentValues> ordering = order.comparator(Db::id, w -> {
             String here = hereEnd(w, att.get(Db.id(w)));
             int split = here.lastIndexOf(" : ");
@@ -544,7 +562,7 @@ final class WiresScreen {
             String pos = here.contains(" : ") ? here.substring(0, here.indexOf(" : ")) : here;
             if (!a.byCable && a.compact && !pos.equals(group) && multi && !pos.isEmpty()) {
                 a.caption(box, pos + (equipName(a, pos).isEmpty() ? "" : " · " + equipName(a, pos)));
-            } else if (!a.byCable && a.compact && group == null && pos.isEmpty()) a.caption(box, "Cable backup");
+            } else if (!a.byCable && a.compact && group == null && pos.isEmpty()) a.caption(box, "Spare cores");
             group = pos;
             if (a.compact) pinRow(a, box, w, ends, pre); else wireCard(a, box, w, pre);
             shown++;
@@ -552,15 +570,15 @@ final class WiresScreen {
         if (list.isEmpty() && "notes".equals(a.nodeWireFilter))
             a.label(box,"No notes for this selection.");
         else if (list.isEmpty()) a.label(box, "left".equals(a.nodeWireFilter) && !att.isEmpty() && a.otherFilter.isEmpty()
-                ? "There are no uncompleted operations here. Press \"All Contacts Here\" to check the marks."
-                : "The accessible sheet does not contain lines for this location or filter. This does not confirm the absence of connections: decrypting requires verification.");
+                ? "No tasks left here. Choose All contacts to review the marks."
+                : "No rows match this location or filter. Check the source table before concluding there are no connections.");
         else moreFooter(a, box, shown, list.size(), () -> fillNodeWireList(a, box, list, att, pre));
     }
 
     /** One compact pinout line: contact here | where it goes | mark of this side. */
     private static void revealContact(MainActivity a, View r, ContentValues w, int ends) {
         if (Db.id(w) == a.highlightWire) {
-            r.setContentDescription("Contact found " + hereEnd(w, ends));
+            r.setContentDescription("Contact found: " + hereEnd(w, ends));
             if (a.highlightPending) {
                 a.highlightPending = false;
                 r.post(() -> {
@@ -626,12 +644,12 @@ final class WiresScreen {
         String other = otherEnd(w, ends);
         String head;
         // «перемычка» only for both ends on one terminal block / connector, whatever node is open (owner 26.10.2026, Q6)
-        if (ends == 3) head = "↔ " + endText(w, false) + (jumper(w) ? " (lock)" : "");
-        else if (ends == 4) head = Wiring.cableOf(s(w, "cable"), s(w, "core")).isEmpty() ? "no response" : "cable " + Wiring.cableOf(s(w, "cable"), s(w, "core"));
+        if (ends == 3) head = "↔ " + endText(w, false) + (jumper(w) ? " (jumper)" : "");
+        else if (ends == 4) head = Wiring.cableOf(s(w, "cable"), s(w, "core")).isEmpty() ? "no other endpoint" : "cable " + Wiring.cableOf(s(w, "cable"), s(w, "core"));
         else if (!other.isEmpty() && !other.startsWith("—")) head = "→ " + other;
         else {
             String raw = s(w, ends == 1 ? "to_point" : "from_point");
-            head = "→ " + (raw.trim().isEmpty() ? "no response part specified" : raw.trim());
+            head = "→ " + (raw.trim().isEmpty() ? "other endpoint not specified" : raw.trim());
         }
         // the designation on its own line: badges beside it squeezed it to «LA09» on a narrow phone (owner 25.10.2026)
         TextView core = a.mono(designation(w), 14, INK);
@@ -639,7 +657,7 @@ final class WiresScreen {
         if (ends==4) info.addView(a.text(FieldRecords.sourceLabel(w),13,SUB,true));
         Flow top = new Flow(a);
         if (Wiring.SCREEN.equals(kind)) a.addBadge(top, a.badge("Shield", ACCENT, ACCENT_BG));
-        if (jumper(w)) a.addBadge(top, a.badge("Switch", ACCENT, ACCENT_BG));
+        if (jumper(w)) a.addBadge(top, a.badge("Jumper", ACCENT, ACCENT_BG));
         if (Wiring.RESERVE.equals(kind)) a.addBadge(top, a.badge("Spare conductor", WARN, WARN_BG));
         if (Wiring.OPEN.equals(kind)) a.addBadge(top, a.badge("Unterminated end", WARN, WARN_BG));
         if (Db.pe(w)) a.addBadge(top, a.badge("PE", OK, OK_BG));
@@ -673,7 +691,7 @@ final class WiresScreen {
         LinearLayout marks = a.col();
         if ((ends & 1) != 0 && st.needA) endMark(a, marks, narrow, ends == 3 ? "From" : "Connect", ends == 3 ? "From" : "Connected", st.doneA, () -> mark(a, version, identity, w, "done_a", !st.doneA), refill, true);
         if ((ends & 2) != 0 && st.needB) endMark(a, marks, narrow, ends == 3 ? "To" : "Connect", ends == 3 ? "To" : "Connected", st.doneB, () -> mark(a, version, identity, w, "done_b", !st.doneB), refill, true);
-        String sleeve = Wiring.OPEN.equals(kind) ? "Insulation" : Wiring.SCREEN.equals(kind) ? "Unterminated end" : "Labeling";
+        String sleeve = Wiring.OPEN.equals(kind) ? "Finish open end" : Wiring.SCREEN.equals(kind) ? "Finish shield end" : "Fit sleeve";
         if (st.needSleeve) endMark(a, marks, narrow, st.needSleeve2 ? sleeve + " · origin" : sleeve, st.needSleeve2 ? sleeve + " · origin" : sleeve, st.sleeve, () -> mark(a, version, identity, w, "sleeve_done", !st.sleeve), refill, false);
         if (st.needSleeve2) endMark(a, marks, narrow, sleeve + " · destination", sleeve + " · destination", st.sleeve2, () -> mark(a, version, identity, w, "sleeve_b_done", !st.sleeve2), refill, false);
         if (stacked) actions.addView(marks, a.weight());
@@ -709,7 +727,7 @@ final class WiresScreen {
     static String displayLength(MainActivity a,ContentValues w) {
         if(!FactoryRevision.csvKey(s(w,"source_key")).startsWith("W|t9-v03"))return length(w);
         String old=a.db.previousLength(a.db.one("cabinets",a.cabinet),w);
-        return old.isEmpty()?length(w):old.replace('.',',')+" m · previous TEQ";
+        return old.isEmpty()?length(w):old.replace(',','.')+" m · previous revision";
     }
 
     static List<String> contactParams(ContentValues wire,String displayLength,int ends) {
@@ -737,7 +755,7 @@ final class WiresScreen {
         if (!s(w, "measured_m").isEmpty()) out.add("Measured length: " + s(w, "measured_m") + " m");
         if (!s(w, "field_note").isEmpty()) out.add("Note: " + s(w, "field_note"));
         out.add("Cross-section: " + section(w));
-        out.add("Point: Where " + dash(s(w, "termin_a")) + " · where " + dash(s(w, "termin_b")));
+        out.add("Terminations: A · " + dash(s(w, "termin_a")) + "  /  B · " + dash(s(w, "termin_b")));
         if (!s(w, "note").isEmpty()) out.add("Note: " + s(w, "note"));
         return out;
     }
@@ -748,7 +766,7 @@ final class WiresScreen {
     static String length(ContentValues w) {
         String v = s(w, "length").trim();
         if (!v.isEmpty() && !FactoryRevision.hasLengthUnit(s(w, "source_ref"))) return v + " (unit unspecified)";
-        return v.isEmpty() ? "—" : v.matches("[0-9.,]+") ? v.replace('.', ',') + " m" : v;
+        return v.isEmpty() ? "—" : v.matches("[0-9.,]+") ? v.replace(',', '.') + " m" : v;
     }
 
     static String section(ContentValues w) {
@@ -765,7 +783,7 @@ final class WiresScreen {
         if (!other.isEmpty()) {
             Integer local=a.displayedAttachments==null?null:a.displayedAttachments.get(Db.id(wire));
             String target=local!=null && (local==1 || local==2) ? otherEnd(wire,local) : other;
-            names.add("Go to Second End: "+target+" ›");
+            names.add("Open other end: "+target+" ›");
             actions.add(()->openContact(a,other,Db.id(wire)));
         }
         names.add("Measurement and note"); actions.add(() -> FieldRecords.editWire(a, wire, a::render));
@@ -774,22 +792,23 @@ final class WiresScreen {
         for (String key : new String[]{"from_point", "to_point"}) {
             if (!Wiring.isRealPoint(s(wire, key))) continue;
             String dev = Wiring.normPos(s(wire, key));
-            if (CabinetModelRepository.installed(a)) { names.add("Show in 3D: " + dev + " ›"); actions.add(() -> CabinetScreen.showInModel(a, dev)); }
-            names.add("On the connections: " + dev + " ›"); actions.add(() -> SchemeScreen.open(a, dev));
+            Runnable model = modelAction(a, dev);
+            if (model != null) { names.add("Show in 3D: " + dev + " ›"); actions.add(model); }
+            names.add("Connection diagram: " + dev + " ›"); actions.add(() -> SchemeScreen.open(a, dev));
         }
-        names.add("Change the length, section, mark…"); actions.add(() -> editParams(a, wire));
+        names.add("Edit length, cross-section or cable type…"); actions.add(() -> editParams(a, wire));
         if (a.db.hasEdit(Db.id(wire))) {
             CorrectionForm target=new CorrectionForm(a,CorrectionForm.Kind.VALUES,wire);
-            names.add("Cancel Last Edit");
+            names.add("Undo last edit");
             actions.add(()->{
                 int[] changes={0};
                 if (target.apply(()->changes[0]=a.db.undoLastEdit(Db.id(wire)))) {
-                    a.toast(changes[0]==0?"Nothing to cancel.":"Edit deleted, corrected log");
+                    a.toast(changes[0]==0?"No edits to undo.":"Edit undone and recorded in the change log.");
                     a.render();
                 }
             });
         }
-        names.add("Source and Note"); actions.add(() -> a.alert("Source · " + designation(wire), s(wire, "source_ref") + "\n" + s(wire, "source_file") + ":" + s(wire, "source_row")
+        names.add("Source and note"); actions.add(() -> a.alert("Source · " + designation(wire), s(wire, "source_ref") + "\n" + s(wire, "source_file") + ":" + s(wire, "source_row")
                 + (s(wire, "note").isEmpty() ? "" : "\n\n" + s(wire, "note")) + "\n\n" + ImportModel.verifyLabel(s(wire, "verify"))));
         a.sheet(new AlertDialog.Builder(a).setTitle(designation(wire)).setItems(names.toArray(new String[0]), (d, i) -> actions.get(i).run()).setNegativeButton("Close", null));
     }
@@ -798,7 +817,7 @@ final class WiresScreen {
     static void wireDetails(MainActivity a, ContentValues wire, String other) {
         AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle(designation(wire)).setMessage(TextUtils.join("\n", params(wire,displayLength(a,wire))))
                 .setNegativeButton("Close", null).setNeutralButton("Change…", (d, i) -> editParams(a, wire));
-        if (!other.isEmpty()) b.setPositiveButton("By the second end of", (d, i) -> openContact(a, other, Db.id(wire)));
+        if (!other.isEmpty()) b.setPositiveButton("Other end", (d, i) -> openContact(a, other, Db.id(wire)));
         a.sheet(b);
     }
 
@@ -810,17 +829,17 @@ final class WiresScreen {
         CorrectionForm form=new CorrectionForm(a,CorrectionForm.Kind.VALUES,w);
         LinearLayout f = a.form();
         EditText length = a.field(f, "Length", s(w, "length"), false, false);
-        EditText section = a.field(f, "Section, mm2", s(w, "section"), false, false);
-        EditText mark = a.field(f, "Cable/wire make", s(w, "cable_mark"), false, false);
-        EditText ta = a.field(f, "The tip from where", s(w, "termin_a"), false, false);
-        EditText tb = a.field(f, "The tip is where", s(w, "termin_b"), false, false);
+        EditText section = a.field(f, "Cross-section, mm²", s(w, "section"), false, false);
+        EditText mark = a.field(f, "Cable or wire type", s(w, "cable_mark"), false, false);
+        EditText ta = a.field(f, "Termination at A (from)", s(w, "termin_a"), false, false);
+        EditText tb = a.field(f, "Termination at B (to)", s(w, "termin_b"), false, false);
         EditText note = a.field(f, "Note", s(w, "note"), false, false);
-        a.label(f, "The changes will be in the journal of corrections.");
+        a.label(f, "Changes are recorded in the change log.");
         AlertDialog dialog = new AlertDialog.Builder(a).setTitle(designation(w)).setView(a.scroll(f)).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
         dialog.setOnShowListener(x -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             // length and section are numbers or nothing: a word here would break the cut list and the documents
-            if (!str(length).equals(s(w,"length")) && !number(str(length))) { length.setError("Long is the number in metres, e.g. 0.6 or empty"); return; }
-            if (!str(section).equals(s(w,"section")) && !number(str(section))) { section.setError("The section is a number in mm2, e.g. 0.75 or empty"); return; }
+            if (!str(length).equals(s(w,"length")) && !number(str(length))) { length.setError("Enter the length in metres, e.g. 0.6, or leave blank."); return; }
+            if (!str(section).equals(s(w,"section")) && !number(str(section))) { section.setError("Enter the cross-section in mm², e.g. 0.75, or leave blank."); return; }
             ContentValues cv = new ContentValues();
             String[] fields={"length","section","cable_mark","termin_a","termin_b","note"};
             EditText[] inputs={length,section,mark,ta,tb,note};
@@ -829,7 +848,7 @@ final class WiresScreen {
             if (cv.size()==0) { dialog.dismiss(); a.toast("No change"); return; }
             int[] changes={0};
             if (form.apply(()->changes[0]=a.db.editEngineering("wires",Db.id(w),cv))) {
-                a.toast(changes[0]==0?"No change":"Recorded in the corrigendum journal: "+changes[0]);
+                a.toast(changes[0]==0?"No change":"Changes recorded: "+changes[0]);
                 dialog.dismiss(); a.render();
             }
         }));
@@ -883,7 +902,7 @@ final class WiresScreen {
     /** Remarks of the cabinet, open ones first, newest first; a tap: the place, a photo, close or reopen. */
     static void remarks(MainActivity a) {
         List<ContentValues> all = a.db.rows("error_reports", "cabinet_id=?", new String[]{"" + a.cabinet}, "resolved_at<>0, id DESC", null);
-        if (all.isEmpty()) { a.toast("No comment. Contact retention › Observation»"); return; }
+        if (all.isEmpty()) { a.toast("No comments yet. Open a connection and add a comment to report an issue."); return; }
         remarkList(a,all);
     }
 
@@ -904,7 +923,7 @@ final class WiresScreen {
         a.sheet(new AlertDialog.Builder(a).setTitle("Comments · open " + open + " of " + all.size())
                 .setItems(items,(d,i)->{
                     if (target.current(a)) remarkActions(a,all.get(i));
-                    else a.toast("Open the log of this cabinet again.");
+                    else a.toast("Reopen this cabinet’s log.");
                 }).setNegativeButton("Close", null));
     }
 
@@ -962,10 +981,10 @@ final class WiresScreen {
             a.photoForReport=number;
             MoreScreen.openImage(a);
         },false);
-        a.btn(form,closed?"Open again":"Close comment (done))",()->{
+        a.btn(form,closed?"Open again":"Mark resolved",()->{
             if (!target.apply(a,()->{check.run(); a.db.resolveReport(a.cabinet,number,!closed);})) return;
             dialog.dismiss();
-            a.toast(closed?"Comment Open Again":"Closed");
+            a.toast(closed?"Comment reopened":"Closed");
             a.render();
         },true);
         a.sheet(dialog);
@@ -990,23 +1009,23 @@ final class WiresScreen {
         int flags=a.wireFlags.getOrDefault(Db.id(w),0);
         if ((flags & Db.FLAG_REMARK)!=0) {
             CabinetGuard target=new CabinetGuard(a);
-            Button alert=a.button(", Comment ,",()->{
-                if (!target.current(a)) { a.toast("Open a relevant cabinet"); return; }
+            Button alert=a.button("Open comment",()->{
+                if (!target.current(a)) { a.toast("Reopen the original cabinet."); return; }
                 List<ContentValues> open=a.db.rows("error_reports","cabinet_id=? AND wire_id=? AND resolved_at=0",
                         new String[]{""+a.cabinet,""+Db.id(w)},"id DESC",null);
-                if (open.isEmpty()) { a.toast("No further open remarks"); a.render(); }
+                if (open.isEmpty()) { a.toast("No unresolved comments"); a.render(); }
                 else if (open.size()==1) remarkActions(a,open.get(0));
                 else remarkList(a,open);
             },false);
             alert.setTextSize(14);
             alert.setTextColor(WARN);
             alert.setBackground(a.press(a.shape(WARN_BG,12),12));
-            alert.setContentDescription("Open remarks on the lead "+designation(w));
+            alert.setContentDescription("Open comments for wire "+designation(w));
             a.addBadge(top,alert);
         }
         // A completed operation is independent of inspection and of any outstanding discrepancy.
-        if ((flags & Db.FLAG_MISMATCH)!=0) a.addBadge(top,a.badge(", Cricket to Cricket",BAD,BAD_BG));
-        if ((flags & Db.FLAG_CHECKED)!=0) a.addBadge(top,a.badge("✓ Check",OK,OK_BG));
+        if ((flags & Db.FLAG_MISMATCH)!=0) a.addBadge(top,a.badge("Mismatch",BAD,BAD_BG));
+        if ((flags & Db.FLAG_CHECKED)!=0) a.addBadge(top,a.badge("✓ Checked",OK,OK_BG));
     }
 
     /** Designation with its badges and the cable / core / harness line; shared by list rows and the wire-by-wire card. */
@@ -1018,7 +1037,7 @@ final class WiresScreen {
         c.addView(a.text(designation(w), size, INK, true));
         Flow top = new Flow(a);
         if (Wiring.SCREEN.equals(kind)) a.addBadge(top, a.badge("Shield", ACCENT, ACCENT_BG));
-        if (jumper(w)) a.addBadge(top, a.badge("Switch", ACCENT, ACCENT_BG));
+        if (jumper(w)) a.addBadge(top, a.badge("Jumper", ACCENT, ACCENT_BG));
         if (Wiring.RESERVE.equals(kind)) a.addBadge(top, a.badge("Spare conductor", WARN, WARN_BG));
         if (Wiring.OPEN.equals(kind)) a.addBadge(top, a.badge("Unterminated end", WARN, WARN_BG));
         if (Db.pe(w)) a.addBadge(top, a.badge("PE", OK, OK_BG));
@@ -1063,7 +1082,7 @@ final class WiresScreen {
                 Button b2 = a.toggle(Wiring.sleeveLabel(kind, true, true), st.sleeve2, () -> { mark(a, version, identity, w, "sleeve_b_done", !st.sleeve2); fillWire(a, c, w, here); });
                 LinearLayout.LayoutParams p2 = a.lp(); p2.bottomMargin = a.dp(4); c.addView(b2, p2);
             }
-            if (Wiring.OPEN.equals(kind)) a.label(c, "Open end - not a reserve: document.");
+            if (Wiring.OPEN.equals(kind)) a.label(c, "This is an open end, not a spare. Verify the required finish against the drawing.");
         }
         LinearLayout foot = a.row();
         List<String> spec = new ArrayList<>();
@@ -1083,14 +1102,14 @@ final class WiresScreen {
     }
 
     private static void mark(MainActivity a,int version,String identity,ContentValues w,String field,boolean on) {
-        if (a.contactVersion!=version) { a.toast("List updated. Check contact."); return; }
+        if (a.contactVersion!=version) { a.toast("The list changed. Check the contact again."); return; }
         long since=android.os.SystemClock.uptimeMillis()-a.contactMovedAt;
         if (a.contactMovedAt>=0 && since>=0 && since<WireByWireScreen.DOUBLE_TAP_MS) {
-            a.toast("Double touch: One contact noted");
+            a.toast("Double tap ignored. Only one contact was marked.");
             return;
         }
         if (on) { apply(a, w, field, true,identity); return; }
-        a.confirm("Clear mark?", "Conductor " + designation(w) + ": mark to be removed and recorded in the journal.", "Clear mark",
+        a.confirm("Clear mark?", "Conductor " + designation(w) + ": this will clear the mark and record the change in the log.", "Clear mark",
                 () -> { apply(a, w, field, false,identity); a.render(); });
     }
 
@@ -1116,9 +1135,9 @@ final class WiresScreen {
                 remaining += Db.remainingAt(wire, ends);
                 total += Db.requiredAt(wire, ends);
             }
-            a.operationsLabel.setText("Staying here: " + remaining + " of " + total + " operations");
+            a.operationsLabel.setText("Remaining: " + remaining + " of " + total + " operations");
             // the last operation of this connector / device: confirm it once
-            if (on && remaining == 0 && total > 0) a.done("Everything's connected.", a.device.isEmpty() ? "" : a.device);
+            if (on && remaining == 0 && total > 0) a.done("All listed tasks are complete.", a.device.isEmpty() ? "" : a.device);
         }
     }
 
@@ -1161,17 +1180,17 @@ final class WiresScreen {
         CorrectionForm form=new CorrectionForm(a,CorrectionForm.Kind.WIRE,old);
         LinearLayout f = a.form();
         EditText harness = a.field(f, "Harness", old == null ? "" : s(old, "harness"), false, false);
-        EditText cable = a.field(f, "Cable (W.JH012) For separate wires is empty", old == null ? "" : s(old, "cable"), false, false);
-        EditText core = a.field(f, "Wire designation/wire (1-W.JH012, Bel. (W.JH ), LALULULU001)", old == null ? "" : s(old, "core"), false, false);
-        EditText fpl = a.field(f, "From: place", old == null ? "" : s(old, "from_place"), false, false);
-        EditText from = a.field(f, "From: Position (2002.X077, LA.A01.X10)", old == null ? "" : s(old, "from_point"), false, false);
-        EditText fp = a.field(f, "From: Conclusion", old == null ? "" : s(old, "from_pin"), false, false);
-        EditText ta = a.field(f, "From:", old == null ? "" : s(old, "termin_a"), false, false);
-        EditText tpl = a.field(f, "Where to: place", old == null ? "" : s(old, "to_place"), false, false);
-        EditText to = a.field(f, "Where: Position", old == null ? "" : s(old, "to_point"), false, false);
-        EditText tp = a.field(f, "Where: Conclusion", old == null ? "" : s(old, "to_pin"), false, false);
-        EditText tb = a.field(f, "Where: The tip", old == null ? "" : s(old, "termin_b"), false, false);
-        EditText article = a.field(f, "Artikul/Superitation document", old == null ? "" : s(old, "article"), false, false);
+        EditText cable = a.field(f, "Cable ID (leave blank for a single wire)", old == null ? "" : s(old, "cable"), false, false);
+        EditText core = a.field(f, "Wire or core ID (e.g. W109 or 1-C1)", old == null ? "" : s(old, "core"), false, false);
+        EditText fpl = a.field(f, "From: location", old == null ? "" : s(old, "from_place"), false, false);
+        EditText from = a.field(f, "From: device (e.g. K1)", old == null ? "" : s(old, "from_point"), false, false);
+        EditText fp = a.field(f, "From: pin", old == null ? "" : s(old, "from_pin"), false, false);
+        EditText ta = a.field(f, "From: termination", old == null ? "" : s(old, "termin_a"), false, false);
+        EditText tpl = a.field(f, "To: location", old == null ? "" : s(old, "to_place"), false, false);
+        EditText to = a.field(f, "To: device (e.g. X1)", old == null ? "" : s(old, "to_point"), false, false);
+        EditText tp = a.field(f, "To: pin", old == null ? "" : s(old, "to_pin"), false, false);
+        EditText tb = a.field(f, "To: termination", old == null ? "" : s(old, "termin_b"), false, false);
+        EditText article = a.field(f, "Part number or supply document", old == null ? "" : s(old, "article"), false, false);
         EditText note = a.field(f, "Note", old == null ? "" : s(old, "note"), false, false);
         a.label(f, "Operation type");
         Spinner kind = new Spinner(a);
@@ -1184,7 +1203,7 @@ final class WiresScreen {
             a.label(f, "Source: " + s(old, "source_file") + ", line " + s(old, "source_row") + (s(old, "source_ref").isEmpty() ? "" : ", " + s(old, "source_ref")));
         AlertDialog.Builder bld = new AlertDialog.Builder(a).setTitle(old == null ? "New connection" : designation(old)).setView(a.scroll(f))
                 .setNegativeButton("Cancel", null).setPositiveButton("Save", null);
-        if (old != null) bld.setNeutralButton("Remove", (d, w) -> a.confirm("Remove connection?", designation(old) + "\nCannot be cancelled.", "Remove",
+        if (old != null) bld.setNeutralButton("Remove", (d, w) -> a.confirm("Remove connection?", designation(old) + "\nThis cannot be undone.", "Remove",
                 () -> {
                     if (!MoreScreen.autoBackup(a, "before-delete-wire", true)) return;
                     if (form.apply(()->{
@@ -1195,10 +1214,10 @@ final class WiresScreen {
         AlertDialog dlg = bld.create();
         dlg.setOnShowListener(x -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
-                if (str(cable).isEmpty() && str(core).isEmpty()) throw new IllegalArgumentException("Please indicate the cable or cable designation");
+                if (str(cable).isEmpty() && str(core).isEmpty()) throw new IllegalArgumentException("Enter a cable ID or a wire designation.");
                 String k = Wiring.KINDS[kind.getSelectedItemPosition()];
                 if (!Wiring.needsSleeve(k) && !Wiring.isRealPoint(str(from)) && !Wiring.isRealPoint(str(to)))
-                    throw new IllegalArgumentException("Set the starting or the end position");
+                    throw new IllegalArgumentException("Specify at least one endpoint.");
                 ContentValues cv = new ContentValues();
                 cv.put("harness", str(harness)); cv.put("cable", str(cable)); cv.put("core", str(core));
                 cv.put("from_place", str(fpl)); cv.put("from_point", str(from)); cv.put("from_pin", str(fp)); cv.put("termin_a", str(ta));

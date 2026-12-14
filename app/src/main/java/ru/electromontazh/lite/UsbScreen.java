@@ -9,7 +9,7 @@ final class UsbScreen {
 
     static void render(MainActivity a) {
         a.title(a.content, "USB diagnostics");
-        a.label(a.content, "Подключение: телефон USB-C (OTG) → кабель USB-C↔USB-B 2.0 → ProMark T-1000 с собственным питанием. Компьютер и Wi-Fi не нужны.");
+        a.label(a.content, "Use a USB-C (OTG) to USB-B 2.0 data cable to connect your phone to a powered ProMark T-1000. No PC or Wi-Fi is required.");
         boolean host = UsbDiagnostics.hostSupported(a);
         LinearLayout state = a.card(a.content);
         a.label(state, UsbDiagnostics.phone());
@@ -19,7 +19,7 @@ final class UsbScreen {
         List<UsbDiagnostics.Device> devices = UsbDiagnostics.scan(a);
         LinearLayout actions = a.row();
         a.rowButton(actions, "Refresh", a::render, false);
-        a.rowButton(actions, "Save report", () -> MoreScreen.createFile(a, MainActivity.EXPORT_USB, "text/plain", "usb-diagnostika.txt"), true);
+        a.rowButton(actions, "Save report", () -> MoreScreen.createFile(a, MainActivity.EXPORT_USB, "text/plain", "usb-diagnostics.txt"), true);
         a.content.addView(actions); a.space(a.content, 8);
         a.content.addView(a.toggle("Include the serial number in the report", a.usbShowSerial, () -> { a.usbShowSerial = !a.usbShowSerial; a.render(); }), a.lp());
         a.caption(a.content, "Devices · " + devices.size());

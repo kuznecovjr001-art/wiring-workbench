@@ -35,13 +35,13 @@ final class FieldCheck {
 
     static final Field[] FIELDS = {
             new Field(CABLE_BRAND, "Cable type", "", new String[]{"cable_mark"}, new String[]{"mark"}, false),
-            new Field(LENGTH, "Time of preparation", "", new String[]{"length"}, new String[]{"length"}, true),
-            new Field(SECTION, "Section, mm2", "", new String[]{"section"}, new String[]{"section"}, true),
-            new Field(TERM_FROM, "End of \"Where From»", "A", new String[]{"termin_a"}, new String[]{"from_term"}, false),
-            new Field(TERM_TO, "The End of Where»", "B", new String[]{"termin_b"}, new String[]{"to_term"}, false),
-            new Field(MARKING, "Wiring marking", "", new String[]{"core"}, new String[0], false),
-            new Field(FROM_ADDRESS, "Address: \"From where»", "A", new String[]{"from_point", "from_pin"}, new String[]{"from_device", "from_pin"}, true),
-            new Field(TO_ADDRESS, "Address: \"Where to»", "B", new String[]{"to_point", "to_pin"}, new String[]{"to_device", "to_pin"}, true),
+            new Field(LENGTH, "Cut length", "", new String[]{"length"}, new String[]{"length"}, true),
+            new Field(SECTION, "Cross-section, mm²", "", new String[]{"section"}, new String[]{"section"}, true),
+            new Field(TERM_FROM, "Termination at A (from)", "A", new String[]{"termin_a"}, new String[]{"from_term"}, false),
+            new Field(TERM_TO, "Termination at B (to)", "B", new String[]{"termin_b"}, new String[]{"to_term"}, false),
+            new Field(MARKING, "Wire marking", "", new String[]{"core"}, new String[0], false),
+            new Field(FROM_ADDRESS, "Address A (from)", "A", new String[]{"from_point", "from_pin"}, new String[]{"from_device", "from_pin"}, true),
+            new Field(TO_ADDRESS, "Address B (to)", "B", new String[]{"to_point", "to_pin"}, new String[]{"to_device", "to_pin"}, true),
     };
 
     static Field field(String key) {
@@ -61,30 +61,30 @@ final class FieldCheck {
 
     static String label(String status) {
         switch (status) {
-            case MATCH: return "SHE SAYS";
-            case MISMATCH: return "EXCESS";
-            case DEFERRED: return "RELEVANT";
+            case MATCH: return "MATCH";
+            case MISMATCH: return "MISMATCH";
+            case DEFERRED: return "DEFERRED";
             case NOT_APPLICABLE: return "NOT APPLICABLE";
-            case REVIEW_REQUIRED: return "REVISION";
-            case ADJUDICATED: return "Decision on regulations";
-            default: return "NOT EXPECTED";
+            case REVIEW_REQUIRED: return "REVIEW REQUIRED";
+            case ADJUDICATED: return "SOURCE RESOLVED";
+            default: return "NOT CHECKED";
         }
     }
 
     static String sourceLabel(String source) {
         switch (source) {
-            case SRC_CONFLICT: return "the springs are scattered";
-            case SRC_UNKNOWN: return "no standard";
-            case SRC_ADJUDICATED: return "the rule is chosen by decision";
-            default: return "documentary information not verified";
+            case SRC_CONFLICT: return "sources disagree";
+            case SRC_UNKNOWN: return "no reference value";
+            case SRC_ADJUDICATED: return "reference value selected by reviewer";
+            default: return "imported, not yet verified";
         }
     }
 
     /** Length types are different physical quantities and never compared with each other. */
-    static final String[][] LENGTH_KINDS = {{"cut_blank", "Pre-set pre-set"}, {"installed_route", "On the route"}, {"other", "Other (specify in commentary))"}};
-    static final String[][] VIEW_SIDES = {{"wire", "On the wire side"}, {"mating", "On the interface side"}};
+    static final String[][] LENGTH_KINDS = {{"cut_blank", "Cut length before installation"}, {"installed_route", "Installed length along the route"}, {"other", "Other (describe in comments)"}};
+    static final String[][] VIEW_SIDES = {{"wire", "Wire side"}, {"mating", "Mating side"}};
     /** How the fact was observed; the list only names observation, it never implies a tolerance or a test limit. */
-    static final String[] METHODS = {"Visually, on product marking", "Label/ maker &apos; s passport", "Measurement with roll", "On box marking", "Other (in commentary))"};
+    static final String[] METHODS = {"Visual check of product marking", "Manufacturer’s label or data sheet", "Tape measure", "Packaging label", "Other (describe in comments)"};
 
     // ------------------------------------------------------------------ documented variants
 
@@ -260,18 +260,29 @@ final class FieldCheck {
         try { return mm.longValueExact(); } catch (ArithmeticException e) { return null; }
     }
 
-    /** User input with a unit → millimetres. Accepts «500», «500 мм», «0,5 м», «50 см». Null = not a length. */
+    /** Parse explicit English and legacy metric suffixes. A blank default requires a unit.
+     * Reject ambiguous numbers and sub-millimetre values instead of rounding an inspection. */
+    private static final java.util.regex.Pattern LENGTH_INPUT = java.util.regex.Pattern.compile(
+            "([0-9]+(?:[.,][0-9]+)?)[\\s\\u00a0]*(mm|cm|m|мм|см|м)?");
+
     static Long parseLengthMm(String input, String unit) {
         if (input == null) return null;
-        String t = input.trim().toLowerCase(Locale.ROOT).replace(" ", "");
-        String u = unit == null ? "mm" : unit;
-        if (t.endsWith("mm")) { u = "mm"; t = t.substring(0, t.length() - 2); }
-        else if (t.endsWith("see")) { u = "cm"; t = t.substring(0, t.length() - 2); }
-        else if (t.endsWith("m")) { u = "m"; t = t.substring(0, t.length() - 1); }
-        BigDecimal d = decimal(t);
-        if (d == null) return null;
-        BigDecimal k = "m".equals(u) ? BigDecimal.valueOf(1000) : "cm".equals(u) ? BigDecimal.TEN : BigDecimal.ONE;
-        try { return d.multiply(k).setScale(0, java.math.RoundingMode.UNNECESSARY).longValueExact(); } catch (ArithmeticException e) { return null; }
+        java.util.regex.Matcher value = LENGTH_INPUT.matcher(input.replace('\u00a0', ' ').trim().toLowerCase(Locale.ROOT));
+        if (!value.matches()) return null;
+        String suffix = value.group(2);
+        if (suffix == null) suffix = unit == null ? "mm" : unit.trim().toLowerCase(Locale.ROOT);
+        int multiplier;
+        switch (suffix) {
+            case "mm": case "мм": multiplier = 1; break;
+            case "cm": case "см": multiplier = 10; break;
+            case "m": case "м": multiplier = 1000; break;
+            default: return null;
+        }
+        try {
+            return new BigDecimal(value.group(1).replace(',', '.')).multiply(BigDecimal.valueOf(multiplier)).longValueExact();
+        } catch (ArithmeticException e) {
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------ the MATCH gate
@@ -287,32 +298,32 @@ final class FieldCheck {
      */
     static String matchBlocked(Field f, List<Variant> variants, String adjudicated, List<String> openIssues, Fact fact) {
         String source = sourceState(f, variants, adjudicated);
-        if (SRC_UNKNOWN.equals(source)) return "There's no point in the source - comparing with nothing.";
-        if (SRC_CONFLICT.equals(source)) return "Sources differ — first, the rule-making decision";
-        if (adjudicated == null && openIssues != null && !openIssues.isEmpty()) return "The significance is in question (" + String.join(", ", openIssues) + ") — I need a solution";
-        if (fact == null || fact.inspector.trim().isEmpty()) return "Please specify the implementing entity";
-        if (fact.actual.trim().isEmpty()) return "Enter the actual value";
-        if (f.needsMethod && fact.method.trim().isEmpty()) return "Please specify method";
-        if ((FROM_ADDRESS.equals(f.key) || TO_ADDRESS.equals(f.key)) && fact.viewSide.trim().isEmpty()) return "Show the view side of the breakup";
+        if (SRC_UNKNOWN.equals(source)) return "No reference value is available for comparison.";
+        if (SRC_CONFLICT.equals(source)) return "Resolve the conflicting source values first.";
+        if (adjudicated == null && openIssues != null && !openIssues.isEmpty()) return "Resolve the open issues (" + String.join(", ", openIssues) + ") before confirming a match.";
+        if (fact == null || fact.inspector.trim().isEmpty()) return "Enter the inspector’s name.";
+        if (fact.actual.trim().isEmpty()) return "Enter the observed value.";
+        if (f.needsMethod && fact.method.trim().isEmpty()) return "Select an inspection method.";
+        if ((FROM_ADDRESS.equals(f.key) || TO_ADDRESS.equals(f.key)) && fact.viewSide.trim().isEmpty()) return "Select which side of the connector you inspected.";
         String norm = adjudicated != null ? adjudicated : distinct(f, variants).get(0);
         if (LENGTH.equals(f.key)) {
-            if (!"cut_blank".equals(fact.lengthKind)) return "The other type of length is not comparable to the design.";
-            Long doc = metresToMm(norm), act = parseLengthMm(fact.actual, "mm");
-            if (act == null) return "Length: number with unit (mm, cm or m))";
+            if (!"cut_blank".equals(fact.lengthKind)) return "Only the cut length can be compared with the documented cut length.";
+            Long doc = parseLengthMm(norm, "m"), act = parseLengthMm(fact.actual, "mm");
+            if (act == null) return "Enter a length in mm, cm or m, accurate to a whole millimetre.";
             // No tolerance is documented: only an exact value matches; anything else is a MISMATCH for a person to judge.
-            if (doc == null || !doc.equals(act)) return "Fact is different from the rule (unspecified) — the difference";
+            if (doc == null || !doc.equals(act)) return "The lengths differ. No tolerance is specified. Record a mismatch.";
             return null;
         }
-        if (!normalize(f, fact.actual).equals(normalize(f, norm))) return "The fact is different from the document — the difference";
+        if (!normalize(f, fact.actual).equals(normalize(f, norm))) return "The observed value differs from the reference. Record a mismatch.";
         return null;
     }
 
     /** Validates a non-MATCH event; null = may be saved. */
     static String saveBlocked(String status, Fact fact) {
-        if (fact == null || fact.inspector.trim().isEmpty()) return "Please specify the implementing entity";
-        if (NOT_APPLICABLE.equals(status) && fact.comment.trim().isEmpty()) return "Please indicate why not";
-        if (MISMATCH.equals(status) && fact.actual.trim().isEmpty() && fact.comment.trim().isEmpty()) return "Describe the fact or cause of the discrepancy";
-        if (ADJUDICATED.equals(status) && (fact.actual.trim().isEmpty() || fact.comment.trim().isEmpty())) return "Decision: selected value and base";
+        if (fact == null || fact.inspector.trim().isEmpty()) return "Enter the inspector’s name.";
+        if (NOT_APPLICABLE.equals(status) && fact.comment.trim().isEmpty()) return "Explain why this check does not apply.";
+        if (MISMATCH.equals(status) && fact.actual.trim().isEmpty() && fact.comment.trim().isEmpty()) return "Enter the observed value or describe the discrepancy.";
+        if (ADJUDICATED.equals(status) && (fact.actual.trim().isEmpty() || fact.comment.trim().isEmpty())) return "Select a reference value and document the reason.";
         return null;
     }
 

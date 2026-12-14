@@ -23,7 +23,7 @@ final class Docs {
     static final String TEMPLATE_VERSION = "1";
     /** id, title, default paper, default orientation (P/L), scope kind: cabinet | object | item | assembly. */
     static final String[][] FORMS = {
-            {"FORM-01", "Breaking List", "A4", "P", "object"},
+            {"FORM-01", "Connector sheet", "A4", "P", "object"},
             {"FORM-02", "Wiring table", "A4", "L", "cabinet"},
             {"FORM-03", "Compilation sheet", "A3", "L", "assembly"},
             {"FORM-04", "Cabinet passport", "A4", "P", "cabinet"},
@@ -279,16 +279,15 @@ final class Docs {
         return t;
     }
 
-    static boolean udx(String code) { return code.startsWith("UD.X"); }
-    static String vendor(String code) { return udx(code) ? "NGO Kascad»" : "WAIN"; }
     static String contactCaption(String code) {
-        return udx(code) ? "Contact view: place a below, label right" : "Contact view (background); box order BOM, not confirmed";
+        return code + " · Contact view · Verify pin positions against the approved drawing.";
     }
 
     /** Verified print renders of the connector, or a note with the reason why there are none. */
     static List<UdxModelRepository.Render> renders(Request r, Doc d, String code, List<ContentValues> parts, String... views) {
         List<UdxModelRepository.Render> out = new ArrayList<>();
-        if (r.context == null) { d.note("3D image not downloaded: document formed without access to models."); return out; }
+        // An optional package not installed is normal. A broken imported view is still a warning.
+        if (r.context == null || UdxModelRepository.packageVersion(r.context) == null) return out;
         try { for (String v : views) out.add(UdxModelRepository.printRender(r.context, code, v, parts)); }
         catch (UdxModelRepository.Missing e) { out.clear(); d.note(e.getMessage()); d.warnings.add(e.getMessage()); }
         return out;
@@ -436,14 +435,15 @@ final class Docs {
         String zone = Wiring.zoneLabel(Wiring.zone(code));
         if (!zone.isEmpty()) d.meta.add(new String[]{"Zone", zone});
         List<ContentValues> parts = db.partsForObject(cabinet, code);
-        d.heading("3D image");
         if (UdxScreen.has(code)) {
             List<UdxModelRepository.Render> shots = renders(r, d, code, parts, "iso", "front");
             if (!shots.isEmpty()) {
+                d.heading("Imported connector model");
                 d.images(shots, java.util.Arrays.asList("Isometric", contactCaption(code)), 2).maxHeight = 250;
                 UdxModelManifest m = UdxModelRepository.manifest(r.context, code);
-                d.para("Model render " + code + " STEP " + vendor(code) + " (så> model " + shots.get(0).glbSha256.substring(0, 12) + "), the model composition is the same as the composition of the breakout in this cabinet. "
-                        + (m != null && !m.summary.isEmpty() ? m.summary : "Contacts are in the C-Darth; the match to the output number is not confirmed."));
+                d.para("Model " + code + " · SHA-256 prefix " + shots.get(0).glbSha256.substring(0, 12)
+                        + ". The parts list and quantities match the imported manifest."
+                        + (m != null && !m.summary.isEmpty() ? " " + m.summary : ""));
             }
         } else objectPicture(r, d, code);
         d.heading("Parts list · " + parts.size());
@@ -511,7 +511,7 @@ final class Docs {
         java.util.Set<Long> scoped = new java.util.HashSet<>();
         for (Object[] o : list) scoped.add(Db.id((ContentValues) o[0]));
         List<UdxModelRepository.Render> shots = new ArrayList<>(); List<String> captions = new ArrayList<>(); List<String> missing = new ArrayList<>();
-        if (r.context != null) for (String code : objects(db, cabinet)) {
+        if (r.context != null && UdxModelRepository.packageVersion(r.context) != null) for (String code : objects(db, cabinet)) {
             if (!UdxScreen.has(code)) continue;
             List<ContentValues> parts = db.partsForObject(cabinet, code);
             boolean in = !r.scope.startsWith("as:");
@@ -521,10 +521,10 @@ final class Docs {
             catch (UdxModelRepository.Missing e) { missing.add(code + ": " + e.getMessage()); }
         }
         if (!shots.isEmpty() || !missing.isEmpty()) {
-            d.heading("3D image of breakups");
+            d.heading("Imported connector views");
             if (!shots.isEmpty()) d.images(shots, captions, 3);
             for (String m : missing) d.note(m);
-            if (!shots.isEmpty()) d.para("Models from STE5 manufacturers (Cascad NGO, LA.A01.X - WAIN); each model is checked against the composition of the breakout in this cabinet. The nesting has not been confirmed; the LA.A01.X is in the breakout sheet.");
+            if (!shots.isEmpty()) d.para("Imported views match the model and parts list. Verify contact orientation against the approved drawing.");
         }
         if (r.signatures) { d.heading("Monitoring"); d.sign("Collector", "Control"); }
     }

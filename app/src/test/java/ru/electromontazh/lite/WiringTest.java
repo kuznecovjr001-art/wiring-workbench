@@ -47,8 +47,35 @@ public class WiringTest {
     @Test public void openEndIsNotReserve() {
         assertTrue(Wiring.needsSleeve(Wiring.OPEN));
         assertFalse(Wiring.OPEN.equals(Wiring.detectKind("", "1", "UD.X077", "Резерв")));
-        assertEquals("Открытый конец оформлен", Wiring.sleeveLabel(Wiring.OPEN));
-        assertEquals("Кембрик установлен", Wiring.sleeveLabel(Wiring.RESERVE));
+        assertEquals("Open end finished", Wiring.sleeveLabel(Wiring.OPEN));
+        assertEquals("Sleeve fitted", Wiring.sleeveLabel(Wiring.RESERVE));
+    }
+
+    @Test public void englishMarkersAreNotEquipmentTagsOrCompletedConnections() {
+        for (int i = 0; i < Wiring.KINDS.length; i++)
+            assertEquals(Wiring.KINDS[i], Wiring.parseKind(Wiring.KIND_LABELS[i]));
+        assertEquals(Wiring.RESERVE, Wiring.detectKind("", "W1", "K1", "Spare"));
+        assertEquals(Wiring.OPEN, Wiring.detectKind("", "W2", "Open end", "K1"));
+        assertEquals(Wiring.SCREEN, Wiring.detectKind("", "Shield (C1)", "X1", "OPEN"));
+        assertTrue(Wiring.isRealPoint("SPARE.RELAY"));
+        assertTrue(Wiring.isRealPoint("OPEN1"));
+        assertTrue(Wiring.isRealPoint("RESERVE01"));
+        assertFalse(Wiring.isRealPoint("SPARE"));
+        assertEquals(Wiring.Z_GROUND, Wiring.zone(Wiring.PANEL_GROUND));
+    }
+
+    @Test public void shieldWithAnExplicitOpenEndRequiresFinishingOnEitherSide() {
+        Wiring.State byPoint = new Wiring.State(Wiring.SCREEN, "X1", "OPEN", true, false, false);
+        Wiring.State byPin = new Wiring.State(Wiring.SCREEN, "", "X1", "Open", "5", false, true, false, false);
+        for (Wiring.State s : Arrays.asList(byPoint, byPin)) {
+            assertEquals(2, s.required());
+            assertEquals(1, s.sleeves());
+            assertFalse(s.complete());
+            assertFalse(s.otherEndUnknown());
+        }
+        assertTrue(new Wiring.State(Wiring.SCREEN, "X1", "OPEN", true, false, true).complete());
+        assertTrue(new Wiring.State(Wiring.SCREEN, "X1", "", true, false, false).otherEndUnknown());
+        assertEquals("Free shield end finished", Wiring.sleeveLabel(Wiring.SCREEN));
     }
 
     @Test public void unknownKindIsRejected() {

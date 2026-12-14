@@ -26,6 +26,10 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Test, lint, and build
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Check packaged data and permissions
+        run: |
+          python3 tools/check_public_assets.py --apk app/build/outputs/apk/debug/app-debug.apk
+          python3 tools/check_distribution.py --apk app/build/outputs/apk/debug/app-debug.apk
 
   browser:
     runs-on: ubuntu-latest
@@ -41,3 +45,6 @@ jobs:
           python3 tools/build_training_data.py --check
           node --test web/workbench-model.test.cjs
           python3 tools/build_portable.py --output build/wiring-workbench.html
+          python3 tools/test_public_assets.py
+          python3 tools/check_public_assets.py --html build/wiring-workbench.html
+          python3 tools/check_distribution.py --html build/wiring-workbench.html

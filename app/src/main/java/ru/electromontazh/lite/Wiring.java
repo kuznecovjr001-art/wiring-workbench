@@ -68,7 +68,22 @@ final class Wiring {
     /** Marker texts used in the table instead of a real contact. */
     static boolean isMarker(String pos) {
         String p = normPos(pos);
-        return p.startsWith("РЕЗЕРВ") || p.startsWith("ОТКР") || p.startsWith("RESERVE") || p.equals("OPEN") || p.equals("—") || p.equals("-") || p.equals("–"); // kinds are accepted in English too
+        return reserveMarker(p) || openMarker(p) || p.equals("—") || p.equals("-") || p.equals("–");
+    }
+
+    // Only whole English marker names: OPEN1 or SPARE.RELAY may be real equipment tags.
+    private static boolean openMarker(String p) {
+        return p.startsWith("ОТКР") || p.equals("OPEN") || p.equals("OPEN END") || p.equals("UNTERMINATED END");
+    }
+
+    private static boolean reserveMarker(String p) {
+        return p.startsWith("РЕЗЕРВ") || p.equals("RESERVE") || p.equals("SPARE")
+                || p.equals("SPARE CONDUCTOR") || p.equals("SPARE (SLEEVE)");
+    }
+
+    private static boolean isShieldCore(String c) {
+        return c.startsWith("ЭКРАН") || c.startsWith("ЭКР.") || c.equals("SHIELD") || c.equals("SCREEN")
+                || c.startsWith("SHIELD (") || c.startsWith("SCREEN (");
     }
 
     /** A real equipment position that must be physically wired. */
@@ -107,11 +122,11 @@ final class Wiring {
     static String parseKind(String raw) {
         String k = upper(raw);
         if (k.isEmpty()) return "";
-        if (k.equals("NORMAL") || k.startsWith("ОБЫЧ") || k.equals("ПРОВОД") || k.equals("ЖИЛА")) return NORMAL;
+        if (k.equals("NORMAL") || k.equals("STANDARD CONNECTION") || k.startsWith("ОБЫЧ") || k.equals("ПРОВОД") || k.equals("ЖИЛА")) return NORMAL;
         if (k.equals("SCREEN") || k.equals("SHIELD") || k.startsWith("ЭКРАН")) return SCREEN;
-        if (k.equals("RESERVE") || k.startsWith("РЕЗЕРВ")) return RESERVE;
-        if (k.equals("OPEN") || k.startsWith("ОТКР")) return OPEN;
-        if (k.equals("PE") || k.startsWith("ЗАЗЕМЛ") || k.equals("ЗЕМЛЯ")) return PE;
+        if (reserveMarker(k)) return RESERVE;
+        if (openMarker(k)) return OPEN;
+        if (k.equals("PE") || k.equals("PROTECTIVE EARTH") || k.equals("PROTECTIVE EARTH (PE)") || k.startsWith("ЗАЗЕМЛ") || k.equals("ЗЕМЛЯ")) return PE;
         return null;
     }
 
@@ -120,12 +135,12 @@ final class Wiring {
         String k = parseKind(explicit);
         if (k != null && !k.isEmpty()) return k;
         String c = upper(core);
-        if (c.startsWith("ЭКРАН") || c.startsWith("ЭКР.")) return SCREEN;
-        if (c.startsWith("РЕЗЕРВ")) return RESERVE;
-        if (c.startsWith("ОТКР")) return OPEN;
+        if (isShieldCore(c)) return SCREEN;
+        if (reserveMarker(c)) return RESERVE;
+        if (openMarker(c)) return OPEN;
         String f = normPos(from), t = normPos(to);
-        if (f.startsWith("РЕЗЕРВ") || t.startsWith("РЕЗЕРВ")) return RESERVE;
-        if (f.startsWith("ОТКР") || t.startsWith("ОТКР")) return OPEN;
+        if (reserveMarker(f) || reserveMarker(t)) return RESERVE;
+        if (openMarker(f) || openMarker(t)) return OPEN;
         if (PE_TOKEN.matcher(c).find()) return PE;
         return NORMAL;
     }
@@ -138,7 +153,7 @@ final class Wiring {
     /** Separate finishing operation (cambric / open-end dressing) is required. */
     static boolean needsSleeve(String kind) { return RESERVE.equals(kind) || OPEN.equals(kind); }
 
-    static String sleeveLabel(String kind) { return OPEN.equals(kind) ? "Открытый конец оформлен" : SCREEN.equals(kind) ? "Свободный конец экрана оформлен" : "Кембрик установлен"; }
+    static String sleeveLabel(String kind) { return OPEN.equals(kind) ? "Open end finished" : SCREEN.equals(kind) ? "Free shield end finished" : "Sleeve fitted"; }
 
     /** A reserve with both ends free has a cambric on each end (owner 26.10.2026, Q7): «… · откуда» / «… · куда». */
     static String sleeveLabel(String kind, boolean second, boolean two) { return sleeveLabel(kind) + (two ? second ? " · destination" : " · origin" : ""); }
@@ -159,7 +174,7 @@ final class Wiring {
         if (p.startsWith("LA.A01")) return Z_LA;
         if (TOP.matcher(p).matches()) return Z_TOP;
         if (BOTTOM.matcher(p).matches()) return Z_BOTTOM;
-        if (GROUND.matcher(p).matches()) return Z_GROUND;
+        if (isPanelGround(p) || GROUND.matcher(p).matches()) return Z_GROUND;
         return Z_INTERNAL;
     }
 
@@ -229,7 +244,8 @@ final class Wiring {
         State(String kind, String from, String to, String fromPin, String toPin, boolean doneA, boolean doneB, boolean sleeve, boolean sleeve2) {
             this.needA = isRealPoint(from); this.needB = isRealPoint(to);
             // a screen with one end free («Откр.» in the table) has that end dressed like any free end (owner 27.10.2026, Q9)
-            boolean freeScreenEnd = SCREEN.equals(kind) && needA != needB && isMarker(needA ? toPin : fromPin) && normPos(needA ? toPin : fromPin).startsWith("ОТКР");
+            boolean freeScreenEnd = SCREEN.equals(kind) && needA != needB
+                    && (openMarker(normPos(needA ? toPin : fromPin)) || openMarker(normPos(needA ? to : from)));
             this.needSleeve = needsSleeve(kind) || freeScreenEnd;
             // a reserve with both ends free: a cambric on each end, two marks (owner 26.10.2026, Q7)
             this.needSleeve2 = needSleeve && !needA && !needB;

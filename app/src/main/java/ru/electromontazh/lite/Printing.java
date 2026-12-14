@@ -26,7 +26,7 @@ final class Printing {
     static final List<String> ACTIVE = Arrays.asList(DRAFT, VALIDATED, QUEUED);
     static final String SIDE_A = "A", SIDE_B = "B";
     static final String SORT_TABLE = "table", SORT_CABLE = "cable", SORT_ALPHA = "alphabet";
-    static final String[][] SORT_MODES = {{SORT_TABLE, "By table of compounds"}, {SORT_CABLE, "Cables"}, {SORT_ALPHA, "Alphabetical"}};
+    static final String[][] SORT_MODES = {{SORT_TABLE, "Connection table order"}, {SORT_CABLE, "Cables"}, {SORT_ALPHA, "Alphabetical"}};
     static final String T_CORE = "core", T_CORE_HERE = "core_here", T_CORE_OTHER = "core_other", T_ADDRESS = "address", T_FULL = "full_address";
     /**
      * Marking schemes of a wire end (GOST 2.709 circuit/wire numbers, GOST 2.710 designations, IEC 61666 / 62491
@@ -320,6 +320,41 @@ final class Printing {
         }
     }
 
+    /** Edit just the displayed draft item, not the source wire or the job's other settings. */
+    static ContentValues editMarker(Db db, ContentValues job, ContentValues item, String cabinetKey, String input) {
+        return PrintGuard.current(db, job, () -> {
+            long id = Db.id(job);
+            if (!DRAFT.equals(Db.s(job, "status")) || !"pending".equals(Db.s(item, "status")))
+                throw new IllegalStateException("Only a pending marker in a draft can be edited.");
+            if (!Long.valueOf(id).equals(item.getAsLong("job_id"))
+                    || !item.equals(db.one("print_items", Db.id(item)))
+                    || !DisplayedMark.cabinetId(db.one("cabinets", job.getAsLong("cabinet_id"))).equals(cabinetKey))
+                throw new IllegalStateException("The marker changed. Reopen the job and check the preview.");
+
+            // No-op saves must never convert a generated label into a custom override.
+            if (input.equals(Db.s(item, "text"))) return new ContentValues(job);
+            String text = input.replace("\r\n", "\n").replace('\r', '\n').trim();
+            if (text.isEmpty() || text.length() > 256 || text.split("\n", -1).length > T1000Job.MAX_LINES)
+                throw new IllegalArgumentException("Enter one to three lines, up to 256 characters.");
+            for (int i = 0; i < text.length(); i++)
+                if (text.charAt(i) != '\n' && Character.isISOControl(text.charAt(i)))
+                    throw new IllegalArgumentException("Remove tabs and control characters from the marker.");
+            if (text.equals(Db.s(item, "text"))) return new ContentValues(job);
+            ContentValues edit = new ContentValues();
+            edit.put("text", text);
+            try {
+                JSONObject snapshot = new JSONObject(Db.s(item, "snapshot_json"));
+                if (!snapshot.optBoolean("manual")) snapshot.put("text_override", true);
+                edit.put("snapshot_json", snapshot.toString());
+            } catch (JSONException bad) {
+                throw new IllegalStateException("Could not read the marker's source record.", bad);
+            }
+            db.update("print_items", Db.id(item), edit);
+            db.set("print_jobs", id, "updated_at", PrintGuard.changedAt(job));
+            return db.one("print_jobs", id);
+        });
+    }
+
     static void move(Db db, long job, String to) {
         move(db,job,to,null);
     }
@@ -371,7 +406,7 @@ final class Printing {
             String text = Db.s(item, "text");
             if (text.trim().isEmpty()) c.errors.add("Empty text for marker no. " + Db.s(item, "sort_order"));
             String mixed = mixedScript(text);
-            if (mixed != null) c.warnings.add("Marker no. " + Db.s(item, "sort_order") + ": “" + mixed + "» mixed Latin and Cyril — Check the text before printing");
+            if (mixed != null) c.warnings.add("Marker no. " + Db.s(item, "sort_order") + ": “" + mixed + "” mixes Latin and Cyrillic letters. Check the text before printing");
             Long w = item.getAsLong("wire_id");
             if (w != null) sameText.computeIfAbsent(skeleton(text), k -> new HashSet<>()).add(w);
             try { if ("check".equals(new JSONObject(Db.s(item, "snapshot_json")).optString("verify"))) c.warnings.add("Marker “" + text.replace('\n', ' ') + "”: check this connection against the source drawing."); } catch (JSONException ignored) { }

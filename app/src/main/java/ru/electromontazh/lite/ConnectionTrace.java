@@ -32,8 +32,8 @@ final class ConnectionTrace {
             List<String[]> p = new ArrayList<>();
             add(p, "Cabinet", cabinet); add(p, "Panel/area", panel); add(p, "Device", end.device);
             if (!end.connector.equals(end.device)) add(p, "Connector", end.connector);
-            if (insert != null) add(p, "Box", insert.label());
-            add(p, "Contact", end.pin); add(p, "Conductor", designation); add(p, "Counter-negotiation", end.opposite());
+            if (insert != null) add(p, "Insert", insert.label());
+            add(p, "Contact", end.pin); add(p, "Conductor", designation); add(p, "Other end", end.opposite());
             return p;
         }
         private static void add(List<String[]> p, String level, String value) { if (value != null && !value.isEmpty()) p.add(new String[]{level, value}); }
@@ -96,7 +96,7 @@ final class ConnectionTrace {
         boolean known() { return !slot.isEmpty(); }
         String label() {
             if (known()) return "slot «" + slot + "» " + designation;
-            if (candidates > 0) return "one of the " + candidates + " × " + designation + " (unconfirmed)";
+            if (candidates > 0) return "one of " + candidates + " × " + designation + " (unconfirmed)";
             return "not defined";
         }
     }
@@ -110,14 +110,14 @@ final class ConnectionTrace {
      */
     static Insert insert(List<Slot> slots, String rawPin) {
         Insert x = new Insert();
-        if (slots == null || slots.isEmpty()) { x.basis = "3D manifact no box"; return x; }
+        if (slots == null || slots.isEmpty()) { x.basis = "No insert information in the model manifest"; return x; }
         Matcher m = PIN_LETTERS.matcher(rawPin == null ? "" : rawPin);
         if (m.find()) {
             char letter = m.group(1).charAt(0);
             Slot match=null;
             for (Slot s:slots) if ("slot_from_pin_letters".equals(s.placement) && s.slot.indexOf(letter)>=0) {
                 if (match!=null) {
-                    x.basis="output letter fits several boxes, verification required";
+                    x.basis="The pin letter matches several inserts. Check the source.";
                     return x;
                 }
                 match=s;
@@ -125,15 +125,15 @@ final class ConnectionTrace {
             if (match!=null) {
                 x.slot=match.slot;
                 x.designation=match.designation;
-                x.basis="by the letter of the withdrawal (rule of the manifesto, not the drawing of the nests))";
+                x.basis="Based on the pin letter in the manifest, not a cavity drawing";
                 return x;
             }
         }
         java.util.Set<String> types = new java.util.LinkedHashSet<>();
         int n = 0;
         for (Slot s : slots) if (!s.designation.isEmpty()) { types.add(s.designation); n++; }
-        if (types.size() == 1) { x.designation = types.iterator().next(); x.candidates = n; x.basis = "type by composition; place not confirmed"; }
-        else x.basis = "box for this contact not defined by document";
+        if (types.size() == 1) { x.designation = types.iterator().next(); x.candidates = n; x.basis = "Type from the parts list; placement unconfirmed"; }
+        else x.basis = "No insert is documented for this contact";
         return x;
     }
 
@@ -149,10 +149,10 @@ final class ConnectionTrace {
         boolean clickableAsExactPin;
         String uiLabel() {
             switch (status) {
-                case NO_MODEL: return "3D model is missing - contact is shown by text and 2D";
-                case MODEL_AVAILABLE: return "3D: Breakup model available; no model contact specified";
-                case PIN_TO_CAVITY_VERIFIED: return "3D: nest confirmed (" + evidence + ")";
-                default: return "3D: Geometry exists, but what nest is the contact «" + rawPin + "», documents not asked (Human_unver)";
+                case NO_MODEL: return "No detailed 3D model. Refer to the contact text or 2D drawing.";
+                case MODEL_AVAILABLE: return "Connector model available; no 3D pin is specified.";
+                case PIN_TO_CAVITY_VERIFIED: return "3D: cavity confirmed (" + evidence + ")";
+                default: return "3D geometry is available, but the cavity for contact “" + rawPin + "” is unverified.";
             }
         }
     }

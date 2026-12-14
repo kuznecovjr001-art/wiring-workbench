@@ -39,7 +39,7 @@ final class PrintScreen {
         a.btn(a.content, a.printSelection.isEmpty() ? "+ New job" : "Continue selection · selected " + a.printSelection.size(), () -> a.push("printSelect"), true);
         String state = Printing.transportState(Printing.USB_T1000, UsbDiagnostics.hostSupported(a));
         // the USB diagnostics is the engineer's: the fitter prints through the CSV table and the printer's own program
-        a.item(a.content, R.drawable.ic_printer, "Printer diagnostics", (state.isEmpty() ? "Available" : state + ". Now: C.V.P. Table through your labeling software.") + " · printer diagnostics", () -> a.push("usb"));
+        a.item(a.content, R.drawable.ic_printer, "Printer diagnostics", (state.isEmpty() ? "Check the connection and run a test print" : state + ". Export a CSV to use your labeling software."), () -> a.push("usb"));
         List<ContentValues> jobs = Printing.jobs(a.db, a.cabinet);
         java.util.Map<Long,Integer> counts=PrintCounts.forCabinet(a.db,a.cabinet);
         a.caption(a.content, "Jobs · " + jobs.size());
@@ -85,7 +85,7 @@ final class PrintScreen {
     static void selectFor(MainActivity a,List<ContentValues> wires,Map<Long,Integer> ends) {
         java.util.Set<String> selected=printableEnds(wires,ends);
         if (selected.isEmpty()) {
-            a.toast("There's no contact on this list for marking.");
+            a.toast("No labelable wire ends in this selection.");
             return;
         }
         a.printSelection.clear();
@@ -260,7 +260,7 @@ final class PrintScreen {
             a.page = "print";
             a.push("printJob");
             if (created.skipped > 0) a.alert("Duplicates skipped", "Already in active jobs: " + created.skipped + ". Create a repeat explicitly to label the same end again.");
-            else a.done("Mission created", "Job no. " + created.job + " · labeling");
+            else a.done("Label job created", "Job no. " + created.job + " · labeling");
         } catch (Exception e) { a.alert("Job was not created", "" + e.getMessage()); }
     }
 
@@ -282,10 +282,10 @@ final class PrintScreen {
         Printing.Check check = Printing.validate(a.db, id);
         a.printForm.review(a,check);
         actions(a, job, status, check, save);
-        if (editable) a.btn(a.content, "Marker procedure", () -> {
+        if (editable) a.btn(a.content, "Reorder markers", () -> {
             String[] orders = new String[Printing.SORT_MODES.length];
             for (int i = 0; i < orders.length; i++) orders[i] = Printing.SORT_MODES[i][1];
-            a.sheet(new AlertDialog.Builder(a).setTitle("Marker procedure")
+            a.sheet(new AlertDialog.Builder(a).setTitle("Reorder markers")
                     .setItems(orders, (dialog, which) -> {
                         if (save != null && !save.getAsBoolean()) return;
                         try {
@@ -294,7 +294,7 @@ final class PrintScreen {
                             return null;
                         });
                     } catch (IllegalStateException | android.database.sqlite.SQLiteException e) {
-                        a.alert("Order unchanged","Open the mission again and check the parameters.");
+                        a.alert("Order unchanged","Reopen the job and review the current settings.");
                     }
                         a.render();
                     }).setNegativeButton("Cancel", null));
@@ -303,6 +303,8 @@ final class PrintScreen {
         a.printForm.preview(a,items.size(),(host,index)->{
             ContentValues item=items.get(index);
             preview(a,host,job,item);
+            if (Printing.DRAFT.equals(status) && "pending".equals(Db.s(item, "status")) && a.mayOperate())
+                a.btn(host, "Edit marker " + Db.s(item, "sort_order"), () -> MarkerEditor.open(a, job, item), false);
         });
     }
 
@@ -441,7 +443,7 @@ final class PrintScreen {
         }
         if (Printing.SENT.equals(status) || Printing.UNKNOWN.equals(status)) {
             a.label(c, Printing.SENT.equals(status) ? "Job transferred. Check the markers and confirm the result. A second transfer is blocked."
-                    : "Result unknown. Check the printed markers before creating a repeat.");
+                    : "Result unknown. Check the printer output before repeating the job.");
             a.btn(c, "Confirm printed", () -> PrintGuard.transition(a,job,Printing.CONFIRMED), true);
             a.btn(c, "Not printed", () -> PrintGuard.transition(a,job,Printing.FAILED), false);
             if (Printing.SENT.equals(status)) a.btn(c, "Result unknown", () -> PrintGuard.transition(a,job,Printing.UNKNOWN), false);
@@ -474,24 +476,34 @@ final class PrintScreen {
                 }));
     }
 
-    /** Label drawn to the chosen length and flattened tube width; text exactly as it will be exported. */
+    /** The preview starts at the nominal sleeve size, then grows to keep all marker text visible. */
     private static void preview(MainActivity a, LinearLayout host, ContentValues job, ContentValues item) {
         double length = Db.d(job, "label_length") > 0 ? Db.d(job, "label_length") : 30, diameter = Db.d(job, "diameter") > 0 ? Db.d(job, "diameter") : 4;
         int width = Math.min(a.dp(320), Math.max(a.dp(120), a.dp((int) Math.round(length * 4)))),
                 height = Math.max(a.dp(30), a.dp((int) Math.round(Math.PI * diameter / 2 * 4)));
         TextView label = a.text(Db.s(item, "text"), 15, 0xFF15181D, true);
         label.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
-        // the preview shrinks the text into the sleeve instead of cutting it, as the printer fits it
-        label.setGravity(Gravity.CENTER); label.setMaxLines(1);
-        label.setAutoSizeTextTypeUniformWithConfiguration(7, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        // Long edits and two- or three-line templates must be readable during the final review.
+        label.setGravity(Gravity.CENTER);
+        label.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
+        label.setMinWidth(width);
+        label.setMinHeight(height);
+        label.setPadding(a.dp(5), a.dp(4), a.dp(5), a.dp(4));
         label.setBackground(a.outlined(0xFFE9ECEF, 0xFF8A949E, 6));
         label.setContentDescription("Marker " + Db.s(item, "text"));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(width, height); lp.topMargin = a.dp(6);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = a.dp(6);
         host.addView(label, lp);
         String status = Db.s(item, "status");
-        String here;
-        try { here = Printing.point(new org.json.JSONObject(Db.s(item, "snapshot_json")), Printing.SIDE_A.equals(Db.s(item, "side"))); } catch (org.json.JSONException e) { here = ""; }
+        String here = "";
+        boolean custom = false;
+        try {
+            org.json.JSONObject snapshot = new org.json.JSONObject(Db.s(item, "snapshot_json"));
+            here = Printing.point(snapshot, Printing.SIDE_A.equals(Db.s(item, "side")));
+            custom = snapshot.optBoolean("text_override");
+        } catch (org.json.JSONException ignored) { }
         host.addView(a.text("№" + Db.s(item, "sort_order") + " · " + sideWord(Db.s(item, "side")) + (here.isEmpty() ? "" : " · " + here)
+                + (custom ? " · Custom text" : "")
                 + ("pending".equals(status) ? "" : " · " + itemStatus(status)), 12, MainActivity.SUB, false));
     }
 
@@ -512,7 +524,7 @@ final class PrintScreen {
             return;
         }
         ContentValues job=a.db.one("print_jobs",target.job);
-        if (job == null || !Printing.QUEUED.equals(Db.s(job, "status"))) { a.alert("CSV was not created", "This job was transferred. Create a repeat for the markers you want to print again."); return; }
+        if (job == null || !Printing.QUEUED.equals(Db.s(job, "status"))) { a.alert("CSV was not created", "This job was already sent or exported. Create a new job for the markers you want to repeat."); return; }
         if (!PrintGuard.export(a,uri,job,target.printDigest)) return;
         a.toast("CSV saved. Confirm the result after printing.");
         a.render();

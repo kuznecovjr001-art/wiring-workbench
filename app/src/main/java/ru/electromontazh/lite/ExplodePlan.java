@@ -51,8 +51,47 @@ final class ExplodePlan {
 
     static float[] offsetAt(Move m, float t) { float k = m.progress(t); return new float[]{m.offset[0] * k, m.offset[1] * k, m.offset[2] * k}; }
 
+    /** A flat shell has independently selectable panels, not an outer assembly with children. */
+    static boolean flatShell(CabinetSceneManifest m) {
+        if (m.nodes.size() < 2) return false;
+        for (CabinetSceneManifest.Node n : m.nodes.values())
+            if (!n.inScene || depth(n) != 2 || !"STRUCTURE".equals(n.group)
+                    || !n.designation.isEmpty() || !n.node.equals(n.select)) return false;
+        return true;
+    }
+
+    /** Move each thin panel along its outward normal over the full slider range. */
+    private static ExplodePlan shell(CabinetSceneManifest m, Function<String, float[]> box) {
+        ExplodePlan p = new ExplodePlan();
+        Map<String, float[]> panels = new LinkedHashMap<>();
+        float[] bounds = null;
+        for (String id : m.nodes.keySet()) {
+            float[] b = box.apply(id);
+            if (b == null) return p; // No complete bounds yet; never hide a panel on a guess.
+            panels.put(id, b);
+            if (bounds == null) bounds = b.clone();
+            for (int i = 0; i < 3; i++) {
+                bounds[i] = Math.min(bounds[i], b[i]);
+                bounds[i + 3] = Math.max(bounds[i + 3], b[i + 3]);
+            }
+        }
+        for (Map.Entry<String, float[]> entry : panels.entrySet()) {
+            float[] b = entry.getValue();
+            int thin = 0;
+            for (int i = 1; i < 3; i++)
+                if (b[i + 3] - b[i] < b[thin + 3] - b[thin]) thin = i;
+            float direction = Math.signum(mid(b, thin) - mid(bounds, thin));
+            float delta = direction * 0.12f * (bounds[thin + 3] - bounds[thin]);
+            String id = entry.getKey();
+            p.groupOf.put(id, id);
+            p.moves.add(new Move(id, id, axis(thin, delta), 0, 1));
+        }
+        return p;
+    }
+
     /** Builds the plan; {@code box} gives the assembled world box [minX,minY,minZ,maxX,maxY,maxZ] of a node, or null. */
     static ExplodePlan build(CabinetSceneManifest m, Function<String, float[]> box) {
+        if (flatShell(m)) return shell(m, box);
         ExplodePlan p = new ExplodePlan();
         CabinetSceneManifest.Node frame = null;
         for (CabinetSceneManifest.Node n : m.nodes.values()) if (n.inScene && depth(n) == 2 && "STRUCTURE".equals(n.group)) { frame = n; break; }

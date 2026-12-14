@@ -216,7 +216,7 @@ final class WireByWireScreen {
         if (compact) {
             String scope = "";
             for (String[] option : options) if (option[0].equals(a.wireScope)) scope = option[1];
-            String summary = (scope.isEmpty() ? "Conductors" : scope) + " · Search and Filters";
+            String summary = (scope.isEmpty() ? "Conductors" : scope) + " · Search and filters";
             boolean collapsed = a.wireQuery.isEmpty() && !a.wireProblems;
             Button show = a.button(summary + (collapsed ? " ▾" : " ▴"), () -> {}, false);
             show.setContentDescription("Wire-by-wire connection. " + summary);
@@ -233,7 +233,7 @@ final class WireByWireScreen {
         // Keep navigation pinned only while it leaves enough space for the contact.
         LinearLayout nav = a.row(); nav.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(4));
         // the fitter's own search: cable, core, device, contact (owner task 26.10.2026), the queue narrows as he types
-        android.widget.EditText find = WiresScreen.searchField(a, a.narrowText() ? "Searching the wire" : "Cable, conductor, break or contact", a.wireQuery, value->{
+        android.widget.EditText find = WiresScreen.searchField(a, a.narrowText() ? "Find a wire" : "Cable, wire, device or contact", a.wireQuery, value->{
             a.wireQuery=value;
             a.wireCurrent=-1;
             if (a.queueHeading!=null) a.queueHeading.accept(null);
@@ -254,9 +254,9 @@ final class WireByWireScreen {
             }
             a.render();
         });
-        open.setContentDescription("Show only unconnected wires" + (a.wireOpen ? ": included" : ": off"));
-        android.widget.Button problems = a.toggle("Challenges", a.wireProblems, () -> { a.wireProblems = !a.wireProblems; a.wireCurrent = -1; a.render(); });
-        problems.setContentDescription("Show only the trouble wires: comment, discrepancy, check the document" + (a.wireProblems ? ": included" : ": off"));
+        open.setContentDescription("Show only unconnected wires" + (a.wireOpen ? ": on" : ": off"));
+        android.widget.Button problems = a.toggle("Needs review", a.wireProblems, () -> { a.wireProblems = !a.wireProblems; a.wireCurrent = -1; a.render(); });
+        problems.setContentDescription("Show wires with comments, discrepancies or source checks" + (a.wireProblems ? ": on" : ": off"));
         if (a.narrowText()) {
             opts.setOrientation(LinearLayout.VERTICAL);
             opts.addView(open, a.lp());
@@ -302,8 +302,8 @@ final class WireByWireScreen {
         boolean narrowed=(!a.wireQuery.trim().isEmpty() || a.wireProblems) && (q.isEmpty() || q.size()<all.size());
         int done = 0;
         for (ContentValues w : q) if (done(a.wireScope, w)) done++;
-        android.widget.TextView progress=a.label(body,(narrowed?"By Filter · ":"")+"Connected "+done+" of "+q.size()
-                +(a.shortWindow() || a.narrowText()?"":" wire in line"));
+        android.widget.TextView progress=a.label(body,(narrowed?"Filtered · ":"")+"Connected "+done+" of "+q.size()
+                +(a.shortWindow() || a.narrowText()?"":" in queue"));
         if (!q.isEmpty()) body.addView(a.bar(done, q.size(), done == q.size() ? OK : ACCENT), a.lp());
         a.space(body, 8);
         ContentValues w = pick(q, a.wireCurrent, a.wireOpen, skipped, false, x -> done(a.wireScope, x));
@@ -315,11 +315,11 @@ final class WireByWireScreen {
             if (narrowed) {
                 int remaining=0;
                 for (ContentValues wire:all) if (!done(a.wireScope,wire)) remaining++;
-                c.addView(a.text(q.isEmpty()?"No matches":"The sample has all been marked.",20,INK,true));
-                a.label(c,"Remaining in queue: "+remaining+" of "+all.size()+" wire");
+                c.addView(a.text(q.isEmpty()?"No matches":"All filtered wires are complete.",20,INK,true));
+                a.label(c,"Remaining in queue: "+remaining+" of "+all.size()+" wires");
                 a.btn(c,"Clear filters",()->{resetFilters(a); a.render();},true);
             } else {
-                c.addView(a.text(q.isEmpty()?"There are no wires in this line to install.":"✓ All the lines of this line are connected",
+                c.addView(a.text(q.isEmpty()?"No wires in this queue.":"✓ All wires in this queue are complete",
                         20,q.isEmpty()?SUB:OK,true));
             }
             a.btn(c,"Return",a::back,!narrowed);
@@ -327,7 +327,7 @@ final class WireByWireScreen {
         }
         a.wireCurrent = Db.id(w);
         if (!done(a.wireScope,w)) QueueReturn.remember(a,w);
-        String position = "Conductor " + (q.indexOf(w) + 1) + " of " + q.size() + (skipped.contains(Db.id(w)) ? " · was missed" : "");
+        String position = "Conductor " + (q.indexOf(w) + 1) + " of " + q.size() + (skipped.contains(Db.id(w)) ? " · skipped" : "");
         if (a.shortWindow()) progress.setText(position + "  ·  Connected " + done);
         else a.label(body, position);
         LinearLayout c = a.card(body);
@@ -340,10 +340,10 @@ final class WireByWireScreen {
         // a mark that finishes the wire in this queue moves on by itself; «Отменить» below brings the mark back
         CabinetGuard target=new CabinetGuard(a);
         java.util.function.Consumer<String> marked = field -> {
-            if (id!=a.wireCurrent || !"wire".equals(a.page) || !target.current(a)) { a.toast("Open up the current guide"); return; }
+            if (id!=a.wireCurrent || !"wire".equals(a.page) || !target.current(a)) { a.toast("Reopen the current wire."); return; }
             // audit 26.10.2026: a double tap marked two wires — the card had moved on under the finger
             long since = android.os.SystemClock.uptimeMillis() - advancedAt;
-            if (advancedAt >= 0 && since >= 0 && since < DOUBLE_TAP_MS) { a.toast("Double touch: One conductor marked"); return; }
+            if (advancedAt >= 0 && since >= 0 && since < DOUBLE_TAP_MS) { a.toast("Double tap ignored. Only one wire was marked."); return; }
             boolean on = !Db.b(w, field);
             WiresScreen.mark(a, w, field, on);
             returnTo = -1;
@@ -371,7 +371,7 @@ final class WireByWireScreen {
         Button go=a.button("Next conductor ›",()->move.accept(false),false);
         // what a long press opened is also a visible button, under the thumb with the way on: 3D, schemes, source, remark
         Button more = a.button("More ⋮", () -> WiresScreen.wireActions(a, w, ""), false);
-        more.setContentDescription("Another lead " + WiresScreen.designation(w) + ": 3D, diagram, source, comment");
+        more.setContentDescription("More actions for wire " + WiresScreen.designation(w) + ": diagram, source and comments");
         for (Button b : new Button[]{more, skip, go}) { b.setMinHeight(a.dp(64)); b.setMinimumHeight(a.dp(64)); }
         if (a.narrowText()) {
             nav.setOrientation(LinearLayout.VERTICAL);
@@ -391,7 +391,7 @@ final class WireByWireScreen {
 
     private static void next(MainActivity a, List<ContentValues> q, long id, Runnable refresh) {
         ContentValues n = pick(q, id, a.wireOpen, skipped, true, x -> done(a.wireScope, x));
-        if (n != null && Db.id(n) == id) a.toast("No other wires in line.");
+        if (n != null && Db.id(n) == id) a.toast("No other wires in this queue.");
         a.wireCurrent = n == null ? -1 : Db.id(n); // null: everything is done, the card gives way to «все отмечены»
         refresh.run();
     }
@@ -447,7 +447,7 @@ final class WireByWireScreen {
         eyebrow.setOnClickListener(details);
         contact.setMinimumHeight(a.dp(MoreScreen.gloves(a)?56:48));
         contact.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        contact.setContentDescription(WiresScreen.endText(w, isA) + ": details of the wire");
+        contact.setContentDescription(WiresScreen.endText(w, isA) + ": wire details");
         String equip = real ? WiresScreen.equipName(a, point) : "";
         if (!equip.isEmpty()) r.addView(a.text(equip, 14, ACCENT, false));
         String term = Db.s(w, isA ? "termin_a" : "termin_b");

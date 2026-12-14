@@ -75,6 +75,7 @@ public final class MainActivity extends Activity {
     final MarkerDraft printSelection=new MarkerDraft(this);
     long printJob = -1;
     final PrintForm printForm=new PrintForm();
+    MarkerEditor markerEditor;
     final PendingExports exports=new PendingExports();
     String printSearch = "";
     boolean printPickedOnly;
@@ -398,6 +399,7 @@ public final class MainActivity extends Activity {
         SerialEditor.restore(this,saved);
         RemarkEditor.restore(this,saved);
         InkEditor.restore(this,saved);
+        MarkerEditor.restore(this,saved);
         InspectionDraft.restore(this,saved);
         CorrectionForm.restore(this,saved);
         if (getLastNonConfigurationInstance() instanceof RestoreReview.Preview preview) preview.show(this);
@@ -456,6 +458,7 @@ public final class MainActivity extends Activity {
         if (remarkEditor!=null) remarkEditor.saveState(b,true);
         if (inkEditor!=null) inkEditor.saveState(b);
         printForm.save(b);
+        if (markerEditor!=null) markerEditor.saveState(b);
         super.onSaveInstanceState(b);
         exports.save(b);
         if (finder!=null) finder.save(b);
@@ -485,6 +488,7 @@ public final class MainActivity extends Activity {
         if (inspectionDraft!=null) inspectionDraft.close();
         if (remarkEditor!=null) remarkEditor.close();
         if (inkEditor!=null) inkEditor.close();
+        if (markerEditor!=null) markerEditor.close();
         if (noteViewer!=null) noteViewer.dismiss();
         if (correction!=null) correction.close();
         if (restoreDialog!=null) { restoreDialog.setOnDismissListener(null); restoreDialog.dismiss(); }
@@ -728,7 +732,7 @@ public final class MainActivity extends Activity {
         head.addView(n, weight());
         android.widget.ImageView go = new android.widget.ImageView(this); go.setImageResource(R.drawable.ic_chevron); go.setColorFilter(Theme.HINT); head.addView(go);
         t.addView(head, lp()); t.addView(text(what, 14, SUB, false));
-        t.setOnClickListener(v -> r.run()); t.setContentDescription(number + " " + what + (clear ? ", implemented" : "")); tactile(t);
+        t.setOnClickListener(v -> r.run()); t.setContentDescription(number + " " + what + (clear ? ", none remaining" : "")); tactile(t);
         LinearLayout.LayoutParams prm;
         if (narrowText()) {
             row.setOrientation(LinearLayout.VERTICAL);
@@ -1128,7 +1132,7 @@ public final class MainActivity extends Activity {
                     title.setText(id);
                     title.setContentDescription(id+", "+description);
                     title.setTooltipText(id+"\n"+name+"\n"+description);
-                    captions.setContentDescription(id+", "+name+", "+description+", main screen of the cabinet");
+                    captions.setContentDescription(id+", "+name+", "+description+", open cabinet dashboard");
                     address.scrollTo(0,0);
                 };
             }
@@ -1145,7 +1149,7 @@ public final class MainActivity extends Activity {
         bar.addView(captions,weight());
         if (cabinet >= 0 && !"desk".equals(page)) {
             captions.setOnClickListener(v -> { navigation.clear(); page = "desk"; node = -1; stage = 0; render(); });
-            captions.setContentDescription((position?work+", ":"")+name+", "+description+", main screen of the cabinet");
+            captions.setContentDescription((position?work+", ":"")+name+", "+description+", open cabinet dashboard");
         }
         quickModes(bar);
         android.widget.ImageButton menu = icon(R.drawable.ic_more, "Menu", v -> {}); onBand(menu);
@@ -1159,7 +1163,7 @@ public final class MainActivity extends Activity {
      * «Продолжить» button) is not a tab: it opens with the cabinet, on Back from a tab and on a tap on the cabinet name.
      */
     static final String[][] TABS = {{"nodes", "Assembly", "Assembly stages, subassemblies and equipment installation"},
-            {"equipment", "Wiring", "Connectors, equipment and conductors"}, {"map", "3D model", "Find items in the 3D model or layout"}, {"print", "Labeling", "Marker sleeves, passport and print jobs"}};
+            {"equipment", "Wiring", "Connectors, equipment and conductors"}, {"map", "3D model", "View the cabinet model or 2D layout"}, {"print", "Labeling", "Marker sleeves, passport and print jobs"}};
     /** Tab that owns a page; a screen opened from another one is lit by the tab its trail started from. */
     static String tabOf(String page) {
         if ("device".equals(page) || "stage".equals(page) || "remaining".equals(page) || "journal".equals(page) || TreeScreen.PAGE.equals(page) || "nodes".equals(page)) return "nodes";
@@ -1194,7 +1198,7 @@ public final class MainActivity extends Activity {
         boolean landscape = landscapeTabs();
         boolean rail = rail() || landscape;
         boolean shortLabels = landscape || narrowText() || getResources().getConfiguration().fontScale > 1.6f && !rail;
-        String[] compactLabels = {"Assembly", "Conductors", "3D", "Print"};
+        String[] compactLabels = {"Assembly", "Wiring", "3D", "Labels"};
         LinearLayout tabs = rail ? col() : row();
         if (landscape) { tabs.setPadding(dp(4), 0, dp(4), 0); tabs.setBackground(edged(BAR, Gravity.END)); }
         else if (rail) { tabs.setPadding(dp(10), dp(12), dp(10), dp(12)); tabs.setBackground(edged(BAR, Gravity.END)); }
@@ -1348,7 +1352,7 @@ public final class MainActivity extends Activity {
         View b;
         boolean label = on && !narrowText() && windowDp(true) >= 400;
         if (label) {
-            Button t = button("incl.", () -> { }, false); t.setOnClickListener(click); t.setTextColor(Theme.HEAD_INK); t.setTextSize(14);
+            Button t = button("On", () -> { }, false); t.setOnClickListener(click); t.setTextColor(Theme.HEAD_INK); t.setTextSize(14);
             android.graphics.drawable.Drawable d = getDrawable(glyph).mutate(); d.setTint(Theme.HEAD_INK);
             t.setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null); t.setCompoundDrawablePadding(dp(4)); t.setPadding(dp(10), 0, dp(12), 0);
             GradientDrawable frame = outlined(Theme.HEAD_TILE, Theme.HEAD_OK, 12); frame.setStroke(dp(2), Theme.HEAD_OK); t.setBackground(press(frame, 12));
@@ -1450,7 +1454,7 @@ public final class MainActivity extends Activity {
                 case EXPORT_BACKUP: background("Saving a full backup with photos…", () -> MoreScreen.writeBackup(this, uri), MoreScreen::backupSaved); break;
                 case EXPORT_PASSPORT: MoreScreen.write(this, uri, PassportScreen.passportCsv(this)); toast("Equipment passport saved"); break;
                 case EXPORT_PARTS: MoreScreen.write(this, uri, PassportScreen.partsCsv(this)); toast("Parts list saved"); break;
-                case EXPORT_ERRORS: MoreScreen.write(this, uri,db.errorReportJson(cabinet));toast("Error report saved");break;
+                case EXPORT_ERRORS: MoreScreen.write(this, uri,db.errorReportJson(cabinet));toast("Discrepancy report saved");break;
                 case EXPORT_REPORT: MoreScreen.write(this, uri, MasterReport.json(this, db, cabinet)); toast("Supervisor report saved"); break;
                 case EXPORT_WIRES: background("Saving connections…",()->{
                     MoreScreen.write(this,uri,PassportScreen.wiresCsv(db,target.cabinet));
@@ -1481,8 +1485,8 @@ public final class MainActivity extends Activity {
                 case EXPORT_DOC_DOCX: DocsScreen.saved(this, uri, "docx"); break;
                 case EXPORT_USB: MoreScreen.write(this, uri, UsbDiagnostics.report(UsbDiagnostics.hostSupported(this), UsbDiagnostics.phone(), UsbDiagnostics.scan(this), usbShowSerial) + (usbProbe.isEmpty() ? "" : "\nT-1000 connection check\n" + usbProbe)); toast("USB report saved"); break;
                 case IMPORT_3D:
-                    background("Import 3D models…", () -> { try (java.io.InputStream in = getContentResolver().openInputStream(uri)) { return UdxModelRepository.importPackage(this, in); } },
-                            (screen, done) -> { UdxScreen.release(screen); screen.alert("UD.X 3D models", done); screen.render(); });
+                    background("Importing connector 3D models…", () -> { try (java.io.InputStream in = getContentResolver().openInputStream(uri)) { return UdxModelRepository.importPackage(this, in); } },
+                            (screen, done) -> { UdxScreen.release(screen); screen.alert("Connector 3D models", done); screen.render(); });
                     break;
                 case IMPORT_CABINET_3D:
                     background("Importing cabinet 3D model…", () -> { try (java.io.InputStream in = getContentResolver().openInputStream(uri)) { return CabinetModelRepository.importPackage(this, in); } },

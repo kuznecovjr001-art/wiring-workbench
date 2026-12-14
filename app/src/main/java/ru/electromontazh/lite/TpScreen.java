@@ -32,7 +32,8 @@ final class TpScreen {
     /** Names an operation uses for this object: the code itself, a panel «Панель в сборе №2» as «Панель 20». */
     private static boolean names(String obj, String code) {
         if (obj.equals(code) || code.startsWith(obj + ".") || obj.startsWith(code + ".")) return true;
-        return code.startsWith("Панель в сборе №") && obj.equals("Панель " + CabinetWork.panelLabel(code));
+        String label = CabinetWork.panelLabel(code);
+        return !label.equals(code) && (obj.equals("Панель " + label) || obj.equalsIgnoreCase("Panel " + label));
     }
 
     static List<JSONObject> operations(Context c, String code) {
@@ -59,7 +60,7 @@ final class TpScreen {
     static void renderForObject(MainActivity a, String code) {
         List<JSONObject> ops = operations(a, code), recs = recommendations(a, code);
         if (ops.isEmpty() && recs.isEmpty()) return;
-        a.caption(a.content, "Technology process");
+        a.caption(a.content, "Work instructions");
         JSONObject route = RouteScreen.route(a);
         for (JSONObject op : ops) {
             LinearLayout c = a.card(a.content);
@@ -67,15 +68,15 @@ final class TpScreen {
             List<String> tr = RouteScreen.strings(op, "transitions");
             for (int i = 0; i < tr.size(); i++) c.addView(a.text((i + 1) + ". " + tr.get(i), 13, MainActivity.INK, false));
             List<String> tools = tools(op);
-            if (!tools.isEmpty()) c.addView(a.text("Instrument: " + String.join("; ", tools), 13, MainActivity.SUB, false));
+            if (!tools.isEmpty()) c.addView(a.text("Tools: " + String.join("; ", tools), 13, MainActivity.SUB, false));
             List<String> control = RouteScreen.strings(op, "control");
             for (JSONObject x : RouteScreen.checkpoints(route, op)) control.add(x.optString("id") + " " + x.optString("name"));
-            if (!control.isEmpty()) c.addView(a.text((op.optBoolean("otk") ? "Control · TCI point: " : "Monitoring: ") + String.join("; ", control), 13, MainActivity.SUB, false));
+            if (!control.isEmpty()) c.addView(a.text((op.optBoolean("otk") ? "Quality checkpoint: " : "Checks: ") + String.join("; ", control), 13, MainActivity.SUB, false));
             String no = op.optString("no");
             a.btn(c, "Open on the route map", () -> { RouteScreen.expand(no); a.push("route"); }, false);
         }
         if (recs.isEmpty()) return;
-        a.caption(a.content, "Recommendations for installation");
+        a.caption(a.content, "Installation guidance");
         LinearLayout c = a.card(a.content);
         for (JSONObject r : recs) {
             c.addView(a.text(r.optString("title"), 14, MainActivity.INK, true));

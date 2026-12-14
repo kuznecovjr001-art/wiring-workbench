@@ -12,7 +12,7 @@ import java.util.Map;
  */
 final class CabinetWork {
     /** Places of the connectors in the tree of the first type (its СБ, лист 2); old names kept for its cabinets. */
-    static final String UPPER = ":: Divisions , , , , , , , , , , , , , , , ,", LOWER = ":: Divisions .";
+    static final String UPPER = "Upper connectors", LOWER = "Lower connectors";
 
     /**
      * Unique physical montage operations, each counted once: assembly milestones and equipment
@@ -29,22 +29,22 @@ final class CabinetWork {
         boolean complete() { return total() > 0 && done() == total(); }
         String percentText() { return percent() < 0 ? "—" : percent() + "%"; }
         String label() {
-            if (complete()) return "Installations made based on available data";
+            if (complete()) return "All listed operations complete";
             List<String> text = new ArrayList<>();
-            if (installations > 0) text.add("The closing positions remain: " + (installations - installed));
-            if (ends > 0) text.add("Not connected: " + (ends - endsDone) + " of course");
-            if (special > 0 && specialDone < special) text.add("Marker sleeves / discharge: " + (special - specialDone));
-            return text.isEmpty() ? "No specific work required" : String.join(" · ", text);
+            if (installations > installed) text.add("Installation tasks left: " + (installations - installed));
+            if (ends > endsDone) text.add("Wire ends left: " + (ends - endsDone));
+            if (special > 0 && specialDone < special) text.add("Sleeves and end finishing left: " + (special - specialDone));
+            return text.isEmpty() ? "No operations listed" : String.join(" · ", text);
         }
     }
     static String panelLabel(String name) {
-        if (name.matches("Панель в сборе №[234]")) return name.substring(name.length()-1) + "0";
+        if (name.matches("Панель в сборе №[234]") || name.matches("(?i)Panel assembly (?:no\\. |#)?[234]")) return name.substring(name.length()-1) + "0";
         return name;
     }
     static String panelFullTitle(Db db,long cabinet,String name) {
-        if(!name.startsWith("Панель в сборе №"))return name;
+        if(panelLabel(name).equals(name))return name;
         String suffix=".0"+panelLabel(name)+"SB";
-        for(ContentValues part:db.allParts(cabinet))if(Db.s(part,"designation").endsWith(suffix))return Db.s(part,"designation")+" · "+Db.s(part,"name");
+        for(ContentValues part:db.allParts(cabinet))if(Db.s(part,"designation").endsWith(suffix) || Db.s(part,"designation").endsWith(".0"+panelLabel(name)+"СБ"))return Db.s(part,"designation")+" · "+Db.s(part,"name");
         return name;
     }
     static boolean functional(String code) {
@@ -72,7 +72,7 @@ final class CabinetWork {
     /** Name of stage {@code n} (1-based) of the cabinet's route, «этап n» when it has none. */
     static String stageTitle(Db db,long cabinet,int n) {
         CabinetProfile r=route(db,cabinet);
-        return r!=null&&n>=1&&n<=r.stages.size()?r.stages.get(n-1).title:"phase "+n;
+        return r!=null&&n>=1&&n<=r.stages.size()?r.stages.get(n-1).title:"Stage "+n;
     }
     /** Progress of stage {@code stage} (1-based) by the cabinet's package; empty when it has none. */
     static Progress progress(Db db,long cabinet,int stage) {

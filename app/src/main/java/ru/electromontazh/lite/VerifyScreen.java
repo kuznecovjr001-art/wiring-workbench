@@ -26,7 +26,7 @@ import java.util.Map;
 final class VerifyScreen {
     private VerifyScreen() { }
 
-    static final String[][] STATUS = {{"not_checked", "NOT EXPECTED"}, {"match", "SHE SAYS"}, {"mismatch", "EXCESS"}, {"unverifiable", "Impossible to verify"}};
+    static final String[][] STATUS = {{"not_checked", "NOT CHECKED"}, {"match", "MATCH"}, {"mismatch", "MISMATCH"}, {"unverifiable", "Unable to verify"}};
     static String label(String status) { for (String[] s : STATUS) if (s[0].equals(status)) return s[1]; return STATUS[0][1]; }
     static int color(String status) {
         return "match".equals(status) ? MainActivity.OK : "mismatch".equals(status) ? MainActivity.BAD : "unverifiable".equals(status) ? MainActivity.WARN : MainActivity.SUB;
@@ -115,7 +115,7 @@ final class VerifyScreen {
     static void renderConnector(MainActivity a) {
         String code = a.device;
         a.title(a.content, "Engineering verification · " + code);
-        a.label(a.content, "Compare the table line to what you see in the cabinet. Imports do not confirm the verification. Installation marks are kept separately.");
+        a.label(a.content, "Compare each row with the cabinet. Imported data is not a verification result. Installation marks are tracked separately.");
         List<End> ends = ends(a, code);
         Map<String, ContentValues> last = a.db.latestInspections(a.cabinet, "end");
         int[] n = new int[4];
@@ -125,10 +125,10 @@ final class VerifyScreen {
             n[index(e.compatible(l,changes)?l:null)]++;
         }
         LinearLayout sum = a.card(a.content);
-        a.stat(sum, "End checked", n[1] + n[2] + n[3], ends.size(), "");
-        a.label(sum, "It's a match: " + n[1] + " · discrepancies: " + n[2] + " · unable to verify: " + n[3] + " · not verified: " + n[0]);
+        a.stat(sum, "Ends checked", n[1] + n[2] + n[3], ends.size(), "");
+        a.label(sum, "Matches: " + n[1] + " · discrepancies: " + n[2] + " · unable to verify: " + n[3] + " · not verified: " + n[0]);
         a.btn(a.content, "Verification log", () -> a.push("inspections"), false);
-        if (ends.isEmpty()) { a.label(a.content, "There are no ends to this breakup in the table of compounds."); return; }
+        if (ends.isEmpty()) { a.label(a.content, "No wire ends are listed for this connector."); return; }
         for (End e : ends) {
             ContentValues previous=last.get(e.key);
             ContentValues l=e.compatible(previous,changes)?previous:null;
@@ -144,11 +144,11 @@ final class VerifyScreen {
             a.label(c, "Source: " + Db.s(e.wire, "source_ref"));
             if (l != null) a.label(c, "Actual: " + (Db.s(l, "actual_value").isEmpty() ? "—" : Db.s(l, "actual_value")) + " · " + who(l));
             LinearLayout r=new ActionRow(a);
-            a.rowButton(r,"It's a match.",()->quick(a,target),false);
+            a.rowButton(r,"Match",()->quick(a,target),false);
             a.rowButton(r,"Detailed…",()->dialog(a,target,l),false);
             c.addView(r);
             long wid = Db.id(e.wire);
-            a.btn(c, "The parameters of the wire in the fields…", () -> FieldVerifyScreen.open(a, wid), false);
+            a.btn(c, "Check individual wire fields…", () -> FieldVerifyScreen.open(a, wid), false);
         }
     }
 
@@ -166,7 +166,7 @@ final class VerifyScreen {
     static String inspector(MainActivity a) { return Theme.prefs(a).getString("inspector", ""); }
 
     private static void changed(MainActivity a,LinearLayout card) {
-        card.addView(a.text("Rechecking · data changed. The previous verification remains in the journal.",
+        card.addView(a.text("Recheck required. The source changed. The previous result remains in the log.",
                 14,MainActivity.WARN,true));
     }
 
@@ -185,17 +185,17 @@ final class VerifyScreen {
         }
         g.check(g.getChildAt(index(last)).getId());
         f.addView(g);
-        EditText actual = a.field(f, "Actual (which is on the cabinet))", last == null ? "" : Db.s(last, "actual_value"), false, false);
-        EditText comment = a.field(f, "Commentary", "", false, true);
-        EditText who = a.field(f, "Technician", inspector(a), false, false);
+        EditText actual = a.field(f, "Observed in the cabinet", last == null ? "" : Db.s(last, "actual_value"), false, false);
+        EditText comment = a.field(f, "Comment", "", false, true);
+        EditText who = a.field(f, "Inspector", inspector(a), false, false);
         android.widget.ScrollView scroll=a.scroll(f);
         AlertDialog d=a.sheet(new AlertDialog.Builder(a).setTitle("Verification · "+target.contact)
                 .setView(scroll).setNegativeButton("Cancel",null)
-                .setNeutralButton("Save the photo…",null).setPositiveButton("Save",null));
+                .setNeutralButton("Save with photo…",null).setPositiveButton("Save",null));
         new InspectionDraft(a,target,false,d,scroll,g,actual,comment,who);
         java.util.function.Consumer<Boolean> commit = photo -> {
             String name = MainActivity.str(who);
-            if (name.isEmpty()) { who.setError("Please specify the implementing entity"); return; }
+            if (name.isEmpty()) { who.setError("Enter the inspector’s name."); return; }
             String status=STATUS[Math.max(0,g.indexOfChild(g.findViewById(g.getCheckedRadioButtonId())))][0];
             long id=target.inspect(a,status,MainActivity.str(actual),MainActivity.str(comment),name);
             if (id<0) return;
@@ -211,25 +211,25 @@ final class VerifyScreen {
     // ------------------------------------------------------------------ source issues
 
     static void renderIssues(MainActivity a) {
-        a.title(a.content, "Counterfeitures of sources");
+        a.title(a.content, "Source discrepancies");
         JSONArray all = issues(a);
-        a.label(a.content, "The differences between the leaves of theta, the PE4, the composition and the C1, nothing is corrected in silence: each version has a place in the source. The status changes only by recording the verification.");
+        a.label(a.content, "Compare the connection table, diagrams and parts lists. Each source value is shown separately. Recording a check does not rewrite the source data.");
         Map<String, ContentValues> last = a.db.latestInspections(a.cabinet, "issue");
-        String[][] chips = {{"all", "All · " + all.length()}, {"not_checked", "Not checked"}, {"match", "It's a match."}, {"mismatch", "Disparity"}, {"unverifiable", "Impossible"}};
+        String[][] chips = {{"all", "All · " + all.length()}, {"not_checked", "Not checked"}, {"match", "Match"}, {"mismatch", "Mismatch"}, {"unverifiable", "Unable to verify"}};
         a.content.addView(a.chips(chips, a.issueFilter, k -> { a.issueFilter = k; a.issuePages = 1; a.render(); }));
         LinearLayout box = a.col();
         Runnable[] fill = new Runnable[1];
         fill[0] = () -> fillIssues(a, box, all, last, fill[0]);
         // typing refills only the list: the search field keeps focus and the keyboard
         Runnable[] cfFill = new Runnable[1];
-        a.content.addView(WiresScreen.searchField(a, "Search: , 10, 10, guide, break, word", a.issueSearch, v -> { a.issueSearch = v; a.issuePages = 1; },
+        a.content.addView(WiresScreen.searchField(a, "Search by issue, wire, connector or keyword", a.issueSearch, v -> { a.issueSearch = v; a.issuePages = 1; },
                 () -> { fill[0].run(); if (cfFill[0] != null) cfFill[0].run(); }));
         a.content.addView(box, a.lp());
         fill[0].run();
         JSONArray cf = conflicts(a);
         if (cf.length() == 0) return;
-        a.title(a.content, "Conflicts for owner inspection · " + cf.length());
-        a.label(a.content, "CF from the conflict register: all source versions are grouped by location at the cabinet in cipher/XV/ 917)_DecI \\_QU XXIE.CSV. Decision only - recording of owner verification; these connections remain unchanged.");
+        a.title(a.content, "Discrepancies for review · " + cf.length());
+        a.label(a.content, "Review each location and its source versions. A recorded decision updates the verification log only, not the connections.");
         LinearLayout cfBox = a.col();
         a.content.addView(cfBox, a.lp());
         cfFill[0] = () -> fillIssues(a, cfBox, cf, last, cfFill[0]);
@@ -251,7 +251,7 @@ final class VerifyScreen {
             if (issueMatches(x, a.issueSearch)) matching.add(x);
         }
         int limit = ISSUE_PAGE * Math.max(1, a.issuePages);
-        a.label(box, "Found: " + matching.size() + (matching.size() > limit ? " · as shown " + limit : ""));
+        a.label(box, "Found: " + matching.size() + (matching.size() > limit ? " · showing " + limit : ""));
         for (int i = 0; i < matching.size() && i < limit; i++) {
             JSONObject x = matching.get(i);
             if (x==null) continue;
@@ -279,7 +279,7 @@ final class VerifyScreen {
                 a.label(c,"Previously recorded: "+who(previous));
             }
             InspectionTarget target=issue(a,x,source,previous);
-            a.btn(c,"Write a check…",()->dialog(a,target,l),false);
+            a.btn(c,"Record a check…",()->dialog(a,target,l),false);
         }
         if (matching.size() > limit) a.btn(box, "Show another " + Math.min(ISSUE_PAGE, matching.size() - limit) + " of " + (matching.size() - limit), () -> { a.issuePages++; refill.run(); }, false);
     }
@@ -326,21 +326,21 @@ final class VerifyScreen {
             String code = p.optString("connector");
             LinearLayout c = a.card(a.content);
             c.addView(a.text(code + " · " + p.optString("type"), 16, MainActivity.INK, true));
-            for (String[] side : new String[][]{{"block", "Party to the block (PE4))", "blockSideQty", "blockSideSource"}, {"cable", "Cable (constitution))", "cableSideQty", "cableSideSource"}}) {
+            for (String[] side : new String[][]{{"block", "Device side", "blockSideQty", "blockSideSource"}, {"cable", "Cable side", "cableSideQty", "cableSideSource"}}) {
                 int spec = (int) Math.round(p.optDouble(side[2], 0));
                 ContentValues f = fact.get(code + "|" + side[0]);
-                String factText = f == null ? "no, no, no, no." : "fact " + f.getAsInteger("actual_qty") + " · " + who(f);
+                String factText = f == null ? "not counted" : "counted " + f.getAsInteger("actual_qty") + " · " + who(f);
                 boolean differs = f != null && f.getAsInteger("actual_qty") != spec;
-                c.addView(a.text(side[1] + ": on Documents " + spec + " · " + factText, 14, differs ? MainActivity.BAD : MainActivity.INK, differs));
+                c.addView(a.text(side[1] + ": documented " + spec + " · " + factText, 14, differs ? MainActivity.BAD : MainActivity.INK, differs));
                 if (!p.optString(side[3]).isEmpty()) a.label(c, "Source: " + p.optString(side[3]));
                 InspectionTarget target=InspectionTarget.plugs(a,code,side[0],spec,f);
-                a.btn(c,"Enter Fact · "+side[1].toLowerCase(Locale.ROOT),()->plugDialog(a,target),false);
+                a.btn(c,"Record count · "+side[1].toLowerCase(Locale.ROOT),()->plugDialog(a,target),false);
             }
-            a.label(c, "Installation locations: Not supported (UNKNOWN) No connection does not mean that a plug is required.");
+            a.label(c, "Plug locations are unverified. An unused contact alone does not mean a plug is needed.");
         }
         List<ContentValues> log = a.db.plugChecks(a.cabinet);
         if (!log.isEmpty()) {
-            a.caption(a.content, "Stamp log");
+            a.caption(a.content, "Plug count log");
             LinearLayout l = a.card(a.content);
             for (ContentValues c : log) a.label(l, Db.s(c, "connector") + " · " + ("block".equals(Db.s(c, "side")) ? "block" : "cable") + " · " + c.getAsInteger("actual_qty") + " pcs. · " + who(c));
         }
@@ -350,10 +350,10 @@ final class VerifyScreen {
         if (!target.available(a)) return;
         String code=target.code,side=target.key,spec=target.document;
         LinearLayout f = a.form();
-        a.label(f, "Documents: " + spec + " places not specified — only number.");
-        EditText qty = a.field(f, "In fact.", "", true, false);
-        EditText comment = a.field(f, "Commentary", "", false, true);
-        EditText who = a.field(f, "Technician", inspector(a), false, false);
+        a.label(f, "Documents: " + spec + " · locations unspecified; count only.");
+        EditText qty = a.field(f, "Observed quantity", "", true, false);
+        EditText comment = a.field(f, "Comment", "", false, true);
+        EditText who = a.field(f, "Inspector", inspector(a), false, false);
         android.widget.ScrollView scroll=a.scroll(f);
         AlertDialog d=a.sheet(new AlertDialog.Builder(a).setTitle(code+" · "+("block".equals(side)?"block":"cable"))
                 .setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Save",null));
@@ -362,7 +362,7 @@ final class VerifyScreen {
             int n;
             try { n = Integer.parseInt(MainActivity.str(qty)); } catch (NumberFormatException e) { qty.setError("Number"); return; }
             if (n < 0) { qty.setError("At least 0"); return; }
-            if (MainActivity.str(who).isEmpty()) { who.setError("Please specify the implementing entity"); return; }
+            if (MainActivity.str(who).isEmpty()) { who.setError("Enter the inspector’s name."); return; }
             if (target.save(a,()->a.db.addPlugCheck(a.cabinet,code,side,n,MainActivity.str(comment),MainActivity.str(who)))<0) return;
             Theme.prefs(a).edit().putString("inspector",MainActivity.str(who)).apply();
             d.dismiss(); a.render();
@@ -413,7 +413,7 @@ final class VerifyScreen {
     static void renderJournal(MainActivity a) {
         a.title(a.content, "Verification log");
         List<ContentValues> all = a.db.inspections(a.cabinet);
-        String[][] chips = {{"all", "All · " + all.size()}, {"match", "It's a match."}, {"mismatch", "Disparity"}, {"unverifiable", "Impossible"}, {"not_checked", "Not checked"}};
+        String[][] chips = {{"all", "All · " + all.size()}, {"match", "Match"}, {"mismatch", "Mismatch"}, {"unverifiable", "Unable to verify"}, {"not_checked", "Not checked"}};
         a.content.addView(a.chips(chips, a.issueFilter, k -> { a.issueFilter = k; a.render(); }));
         LinearLayout r = a.row();
         a.rowButton(r, "Export CSV", () -> MoreScreen.createFile(a, MainActivity.EXPORT_INSPECTIONS_CSV, "text/csv", PassportScreen.fileStem(a) + "-verification.csv"), false);
@@ -423,7 +423,7 @@ final class VerifyScreen {
         int shown = 0;
         for (ContentValues l : all) {
             if (!"all".equals(a.issueFilter) && !a.issueFilter.equals(Db.s(l, "status"))) continue;
-            if (shown++ >= 150) { a.label(a.content, "shows the last 150; complete log - in export."); break; }
+            if (shown++ >= 150) { a.label(a.content, "Showing the latest 150 records. Export the log for all entries."); break; }
             LinearLayout c = a.card(a.content);
             LinearLayout top = a.row();
             top.addView(a.text(Db.s(l, "object_code") + " · " + Db.s(l, "contact"), 14, MainActivity.INK, true), a.weight());
@@ -437,13 +437,13 @@ final class VerifyScreen {
 
     static String csv(MainActivity a) {
         StringBuilder b = new StringBuilder(endsCsv(a));
-        b.append("\nCricket by wire fields").append('\n');
+        b.append("\nWire field checks").append('\n');
         FieldVerifyScreen.csv(a.db, a.cabinet, b);
         return b.toString();
     }
 
     static String endsCsv(MainActivity a) {
-        StringBuilder b = new StringBuilder(Csv.row("id", "time", "object", "contact", "objective", "key", "status", "documentation", "actual", "comment", "photo", "executive", "source"));
+        StringBuilder b = new StringBuilder(Csv.row("id", "time", "object", "contact", "target type", "key", "status", "documentation", "actual", "comment", "photo", "inspector", "source"));
         SimpleDateFormat t = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
         for (ContentValues l : a.db.inspections(a.cabinet)) {
             String[] v = {"" + Db.id(l), t.format(new Date(l.getAsLong("at"))), Db.s(l, "object_code"), Db.s(l, "contact"), Db.s(l, "target"), Db.s(l, "target_key"), label(Db.s(l, "status")),

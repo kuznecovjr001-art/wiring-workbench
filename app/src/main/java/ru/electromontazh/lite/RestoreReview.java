@@ -30,7 +30,7 @@ final class RestoreReview {
     private RestoreReview() {}
 
     private static final String WORK="installation marks", RECORDS="measurements and observations",
-            INSPECTIONS="engineering reconciliations", SERIALS="factory numbers", DECISIONS="acceptive examination";
+            INSPECTIONS="engineering checks", SERIALS="equipment serial numbers", DECISIONS="acceptance history";
 
     private static final class State {
         final Map<String,Map<String,String>> sections=new LinkedHashMap<>();
@@ -143,17 +143,17 @@ final class RestoreReview {
         List<String> warnings=new ArrayList<>();
         SimpleDateFormat date=new SimpleDateFormat("dd.MM HH:mm",Locale.ROOT);
         for (ContentValues c:db.cabinets()) {
-            String name="«"+Db.s(c,"name")+"» № "+Db.s(c,"serial");
+            String name=Db.s(c,"name")+(Db.s(c,"serial").isEmpty()?"":" · serial "+Db.s(c,"serial"));
             Long other=ids.get(Db.s(c,"instance_uuid"));
-            if (other==null) { warnings.add(name+" — the copy doesn't have this cabinet"); continue; }
+            if (other==null) { warnings.add(name+" — not in this backup; will be removed"); continue; }
             State a=here.cabinets.getOrDefault(Db.id(c),new State());
             State b=copy.cabinets.getOrDefault(other,new State());
             java.util.Set<String> groups=new java.util.LinkedHashSet<>(a.sections.keySet());
             groups.addAll(b.sections.keySet());
             groups.removeIf(group->java.util.Objects.equals(a.sections.get(group),b.sections.get(group)));
             if (groups.isEmpty()) continue;
-            String detail=a.last>b.last?" · last mark here "+date.format(new Date(a.last))
-                    +", to copies "+(b.last==0?"no marks":date.format(new Date(b.last))):"";
+            String detail=a.last>b.last?" · latest local mark: "+date.format(new Date(a.last))
+                    +", in backup: "+(b.last==0?"no marks":date.format(new Date(b.last))):"";
             warnings.add(name+" — "+String.join(", ",groups)+detail);
         }
         return warnings;
@@ -161,18 +161,18 @@ final class RestoreReview {
 
     static String message(Db db,JSONObject backup) throws JSONException {
         List<String> differences=differences(db,backup);
-        String changed=differences.isEmpty()?"":"\n\nthe data will change when the database is replaced\n"
-                +String.join("\n",differences)+"\nCheck the device from which the file was taken.";
+        String changed=differences.isEmpty()?"":"\n\nLocal records that differ from this backup:\n"
+                +String.join("\n",differences)+"\nConfirm that this is the intended backup before proceeding.";
         return db.describeRestore(backup)+changed
-                +"\n\nThe current database will be fully in use. The current data-modulation will be maintained before replacement.";
+                +"\n\nRestoring replaces all local cabinet records. It does not merge them. Existing records are backed up on this device before replacement.";
     }
 
     /** Retain the checked preview across a rotation, never the activity, stream or ZIP attachments. */
     record Preview(String file,String notice,String rows,Uri archive) {
         void show(MainActivity a) {
-            AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Reset «"+file+"»?")
+            AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Restore from “"+file+"”?")
                     .setMessage(notice).setNegativeButton("Cancel",null)
-                    .setPositiveButton("Re-establish",(d,w)->{
+                    .setPositiveButton("Restore",(d,w)->{
                         a.restoreReview=null;
                         MoreScreen.restoreConfirmed(a,()->restore(a));
                     }).create();
@@ -197,7 +197,7 @@ final class RestoreReview {
     static Preview read(MainActivity a,Uri uri) throws Exception {
         String file=MoreScreen.fileName(a,uri);
         InputStream input=a.getContentResolver().openInputStream(uri);
-        if (input==null) throw new IOException("Could not open copy");
+        if (input==null) throw new IOException("Could not open backup");
         String json;
         boolean zip;
         try (BufferedInputStream in=new BufferedInputStream(input)) {
@@ -210,7 +210,7 @@ final class RestoreReview {
                 ByteArrayOutputStream out=new ByteArrayOutputStream();
                 byte[] buffer=new byte[32768];
                 for (int n;(n=in.read(buffer))!=-1;) {
-                    if (out.size()+n>Db.MAX_ROWS_BYTES) throw new IOException("File More "+(Db.MAX_ROWS_BYTES>>20)+" MB");
+                    if (out.size()+n>Db.MAX_ROWS_BYTES) throw new IOException("File exceeds "+(Db.MAX_ROWS_BYTES>>20)+" MB");
                     out.write(buffer,0,n);
                 }
                 json=Csv.decode(out.toByteArray());

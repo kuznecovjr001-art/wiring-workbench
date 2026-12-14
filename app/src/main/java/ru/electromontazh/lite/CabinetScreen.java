@@ -34,11 +34,11 @@ final class CabinetScreen {
     static final String CODE = "CABINET";
     /** Studio background of the model: light paper in the light theme, graphite in the dark one. */
     static int background() { return Theme.dark ? 0xFF3A3F45 : 0xFFE6EAEE; }
-    private static final String[][] VIEWS = {{"front", "Door side"}, {"rear", "Rear"}, {"top", "Top"}, {"iso", "Isometric"}};
+    private static final String[][] VIEWS = {{"front", "Front"}, {"rear", "Rear"}, {"top", "Top"}, {"iso", "Isometric"}};
     /** «Выровнять вид по плоскости» of the long-press menu: every face of the cabinet and the three-quarter view. */
-    static final String[][] PLANES = {{"front", "Door side"}, {"rear", "Rear"}, {"top", "Top"}, {"bottom", "Down"}, {"left", "Left"}, {"right", "Right"}, {"iso", "Isometric"}};
+    static final String[][] PLANES = {{"front", "Front"}, {"rear", "Rear"}, {"top", "Top"}, {"bottom", "Bottom"}, {"left", "Left"}, {"right", "Right"}, {"iso", "Isometric"}};
     /** «Разрез»: the view to align and cut along — the front plane, a horizontal one, a side one. */
-    static final String[][] SECTIONS = {{"front", "Along the front (door view))"}, {"top", "Horizontal (upper view))"}, {"left", "Side (left view))"}};
+    static final String[][] SECTIONS = {{"front", "Front section"}, {"top", "Horizontal section"}, {"left", "Side section"}};
     private CabinetScreen() {}
 
     static void open(MainActivity a) { wholeCabinet(a); a.push(PAGE); }
@@ -80,20 +80,20 @@ final class CabinetScreen {
             int at = a.root.indexOfChild(a.scroller); a.root.removeView(a.scroller); a.root.addView(split, at, new LinearLayout.LayoutParams(-1, 0, 1));
             a.scroller = right; a.content = side;
         }
-        String warning="Locate cabinet parts in 3D.";
         if (large) a.content.addView(a.text("Cabinet 3D model",14,INK,true));
         else a.title(a.content,"Cabinet 3D model");
-        a.content.addView(a.text(large?"Use source drawings for installation and contact assignments.":warning+" Use source drawings for installation and contact assignments.",
-                13,WARN,false));
         a.space(a.content,8);
         CabinetSceneManifest m = scene(a);
         // the «3D-модель» tab opens here; the 2D layout is one tap away, also when the model cannot be shown
         if (m == null) {
             box.setVisibility(android.view.View.GONE);
             a.btn(a.content,"2D layout ›",()->a.push("map"),false);
-            if (large) a.content.addView(a.text(warning,13,WARN,false));
             return;
         }
+        a.content.addView(a.text(ExplodePlan.flatShell(m)
+                ? "Enclosure only. Select a panel, rotate the frame or try the exploded view. Use the 2D layout for devices."
+                : "Use the approved drawings for installation and contact assignments.",
+                13, WARN, false));
         tree(a,m);
         validateGroup(a,m);
         UdxModelViewer v=viewer(a,m,box);
@@ -104,7 +104,6 @@ final class CabinetScreen {
         if (v!=null) a.rowButton(actions,"Full screen",()->{ a.view3d.fullFromCard=false; a.view3d.full=true; a.render(); },false);
         a.content.addView(actions,a.lp());
         a.space(a.content,8);
-        if (large && wide) a.content.addView(a.text(warning,13,WARN,false));
         if (!wide) {
             int height=v==null?-2:a.dp(Math.max(245,Math.min(560,Math.round(a.windowDp(false)*.5f))));
             box.setTag("cabinet3d-viewport");
@@ -127,7 +126,6 @@ final class CabinetScreen {
             // The search keyboard may still occupy half the window when the result first appears.
             if (oldB>oldT && b-t>oldB-oldT && a.scroller==view) revealSelection(a);
         });
-        if (large && !wide) a.content.addView(a.text(warning,13,WARN,false));
         if (v!=null) explodeControl(a,v,m,a.content);
         a.btn(a.content, "2D layout ›", () -> a.push("map"), false);
         if (v != null) {
@@ -182,12 +180,12 @@ final class CabinetScreen {
         });
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(0, -2, 1); fp.rightMargin = a.dp(6);
         r.addView(fold, fp);
-        android.widget.Button exit = a.button(side || a.narrowText() || a.shortWindow() ? "Quit" : "Quit the whole screen", () -> exitFull(a), false);
+        android.widget.Button exit = a.button(side || a.narrowText() || a.shortWindow() ? "Exit" : "Exit full screen", () -> exitFull(a), false);
         if (tight) for (android.widget.Button b:new android.widget.Button[]{fold,exit}) {
             b.setPadding(a.dp(4),a.dp(4),a.dp(4),a.dp(4));
             b.setTextSize(14);
         }
-        exit.setContentDescription("Quit the whole screen");
+        exit.setContentDescription("Exit full screen");
         a.rowButton(r, exit);
         bar.addView(r, a.lp());
         LinearLayout.LayoutParams bp=side
@@ -335,11 +333,11 @@ final class CabinetScreen {
         for (String[] o:VIEWS) pill(a,tools,o[1],()->{ a.view3d.direction(o[0]); look(v,m,o[0]); });
         LinearLayout.LayoutParams views=new LinearLayout.LayoutParams(-2,-2);
         views.gravity=Gravity.CENTER_HORIZONTAL;
-        controls.addView(strip(a,tools,"Types of model"),views);
+        controls.addView(strip(a,tools,"Camera views"),views);
         if (a.view3d.full) box.addView(f,new LinearLayout.LayoutParams(-1,0,1));
         if (hinted) return;
         hinted = true;
-        android.widget.TextView hint = a.text("One finger — rotate · two — scale · retention — menu of details", 13, Theme.INK, false);
+        android.widget.TextView hint = a.text("Drag to rotate · Pinch to zoom · Hold for options", 13, Theme.INK, false);
         hint.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8)); hint.setBackground(glassPlate(a, 12));
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START); hp.setMargins(gap, gap, gap, 0);
         f.addView(hint, hp);
@@ -491,7 +489,7 @@ final class CabinetScreen {
         if (n != null) {
             labels.add("Hide"); actions.add(() -> hide(a, m, node));
             labels.add(isolationLabel(a,node)); actions.add(() -> isolate(a, v, node));
-            labels.add("Hide the Others"); actions.add(() -> {
+            labels.add("Hide others"); actions.add(() -> {
                 // Hide selectable units, then uncover the target and its ancestor path.
                 apply(a,v,m,tree(a,m).show(new LinkedHashSet<>(parts(m)),target));
                 a.render();
@@ -500,13 +498,13 @@ final class CabinetScreen {
         }
         labels.add("Show all"); actions.add(() -> { showAll(a,v); a.render(); });
         if (v != null) {
-            labels.add("Fix the view in the plane…"); actions.add(() -> choose(a, "Fix View", PLANES, k -> {
+            labels.add("Align view…"); actions.add(() -> choose(a, "Align view", PLANES, k -> {
                 a.view3d.direction(k); double[] d = direction(k, m.frontYaw()); v.frame(target, true, d[0], d[1]);
             }));
-            labels.add(v.section() ? "Cut… (set))" : "The cut in the plane…"); actions.add(() -> {
+            labels.add(v.section() ? "Edit section…" : "Section plane…"); actions.add(() -> {
                 String[][] items = v.section() ? Arrays.copyOf(SECTIONS, SECTIONS.length + 1) : SECTIONS;
-                if (v.section()) items[SECTIONS.length] = new String[]{"off", "Remove Incision"};
-                choose(a, "Cut across the center " + (n == null ? "cabinet" : "details"), items, k -> {
+                if (v.section()) items[SECTIONS.length] = new String[]{"off", "Clear section"};
+                choose(a, "Section through " + (n == null ? "cabinet center" : "part center"), items, k -> {
                     if ("off".equals(k)) { v.section(false); return; }
                     a.view3d.direction(k); double[] d = direction(k, m.frontYaw()); v.frame(target, true, d[0], d[1]); v.section(true);
                 });
@@ -612,7 +610,7 @@ final class CabinetScreen {
         LinearLayout card=a.card(info);
         if (group) {
             LinearLayout panel=a.card(info);
-            panel.addView(a.text("Instrument selected · "+split(a.view3d.isolated).size(),16,INK,true));
+            panel.addView(a.text("Selected parts · "+split(a.view3d.isolated).size(),16,INK,true));
             if (n==null) a.label(panel,"Tap a device to see its contacts.");
             a.btn(panel,"Browse devices",()->findInModel(a,m,a.view3d.groupSearch),false);
             if (v==null) a.btn(panel,"Show all",()->{showAll(a,null); a.render();},false);
@@ -640,13 +638,13 @@ final class CabinetScreen {
             }
             card.addView(a.text("Use source drawings for installation and contact assignments.", 13, WARN, false));
             if (object.isEmpty() && !n.designation.isEmpty() && !"NAME_MATCH".equals(n.designationStatus))
-                card.addView(a.text("The connection to the device is not confirmed. Check the symbol to document.", 14, WARN, true));
+                card.addView(a.text("Device match unconfirmed. Verify the designator against the approved drawing.", 14, WARN, true));
             if (candidatesOf(a, m, n.node).size() > 1)
-                card.addView(a.text("What kind of device is this, you can't tell by model: the same details. You need to look at the cabinet; you don't want to move to the position so you don't open the device.", 13, WARN, false));
+                card.addView(a.text("Multiple devices match this part. Verify its position before selecting a device.", 13, WARN, false));
             String cf = mappedWarning(a,m,n.node,true);
             // the conflict register is the engineer's; the fitter only learns that the variant is not settled yet
-            if (!cf.isEmpty()) card.addView(a.text(MoreScreen.engineering(a) ? "Sources are scattered (" + cf + "): instrument not confirmed - see conflict register"
-                    : "the instrument &apos; s execution shall be specified", 13, WARN, false));
+            if (!cf.isEmpty()) card.addView(a.text(MoreScreen.engineering(a) ? "Sources disagree (" + cf + "). Check the discrepancy log."
+                    : "Verify the device variant.", 13, WARN, false));
             String doubt = mappedWarning(a,m,n.node,false);
             if (!doubt.isEmpty()) card.addView(a.text("Question: " + doubt, 13, WARN, false));
             for (String r : n.poseRisk) card.addView(a.text("Question: " + CabinetSceneManifest.poseRiskText(r), 13, WARN, false));
@@ -664,7 +662,7 @@ final class CabinetScreen {
                 TwinWork status=TwinWork.at(a,code);
                 if (status.total>0) {
                     if (status.left>0) {
-                        android.widget.Button next=a.button("Staying here · "+status.left+" of "+status.total+" ›",
+                        android.widget.Button next=a.button("Remaining here · "+status.left+" of "+status.total+" ›",
                                 () -> openObject(a,code,"wires"),true);
                         next.setTag("cabinet3d-work");
                         next.setContentDescription(code+". There's still operations here "+status.left+" of "+status.total+". Open List");
@@ -893,7 +891,7 @@ final class CabinetScreen {
             if (info!=null) select(a,v,m,info);
             if (treeQuery.trim().isEmpty()) { for (CabinetTree.Row r : t.roots) treeRows(a, v, m, t, h, r, 0, rows, refresh[0]); return; }
             List<CabinetTree.Row> found=matches(a,m,t,treeQuery);
-            if (found.isEmpty()) rows.addView(a.text("No found in the model. Try the designation (2002.X077, JH.Aä) or the word of the name.", 14, SUB, false));
+            if (found.isEmpty()) rows.addView(a.text("No matching parts. Try a designator or part of a name.", 14, SUB, false));
             for (CabinetTree.Row r : found) rows.addView(treeRow(a, v, m, t, h, r, 0, refresh[0], true));
         };
         refresh[0].run();
@@ -911,7 +909,7 @@ final class CabinetScreen {
                     if (candidate.key.equals(key)) return candidate;
             }
         }
-        if (prompt) a.toast("First, touch the lines of the convoy");
+        if (prompt) a.toast("Select a row in the model tree first.");
         return null;
     }
 
@@ -1036,7 +1034,7 @@ final class CabinetScreen {
         for (int st : stages) chips.add(new String[]{"" + st, stageChip(st) + (st == now ? " · now" : "")});
         String active=a.view3d.isolated.isEmpty()?Integer.toString(a.view3d.stage):"";
         android.widget.HorizontalScrollView h = a.chips(chips.toArray(new String[0][]), active, k -> showStage(a, v, m, Integer.parseInt(k)));
-        h.setContentDescription("Type by stage of assembly");
+        h.setContentDescription("Assembly stage");
         return h;
     }
 
@@ -1044,9 +1042,9 @@ final class CabinetScreen {
     private static void stageViews(MainActivity a, UdxModelViewer v, CabinetSceneManifest m, LinearLayout parent) {
         if (a.cabinet < 0 || rules(a).stages.isEmpty()) return;
         if (a.view3d.visibleStage()>0)
-            a.label(parent, "Showed what is at the end of the phase «" + DeskScreen.stageTitle(a, a.view3d.stage) + "», his details are lit. "
-                    + (a.view3d.stage <= rules(a).assemblyUntil ? "Tenders, lids, door and equipment without stage hidden."
-                    : "Off-assembly equipment can be seen: the model STEP cannot be determined."));
+            a.label(parent, "Highlighted: " + DeskScreen.stageTitle(a, a.view3d.stage) + ". "
+                    + (a.view3d.stage <= rules(a).assemblyUntil ? "Parts without an assigned stage are hidden."
+                    : "Parts without an assigned stage are also visible."));
         a.space(parent, 6);
     }
 
@@ -1164,7 +1162,9 @@ final class CabinetScreen {
         SeekBar s = new SeekBar(a);
         s.setTag("cabinet3d-explode");
         s.setMax(100); s.setProgress(Math.round(a.view3d.spread() * 100));
-        s.setContentDescription("The disempowered view: left, collected; the door and walls with the roof are removed in order, the break-ups show their parts, the control unit rolls out, then the panels");
+        boolean shell = ExplodePlan.flatShell(m);
+        s.setContentDescription(shell ? "Slide right to separate the panels, left to reassemble."
+                : "Slide right to separate parts by assembly group, left to reassemble.");
         s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int p, boolean user) { if (user) { stopAnimation(a); a.view3d.spread(p/100f); explode(a,v,m,a.view3d.spread()); } }
             @Override public void onStartTrackingTouch(SeekBar bar) { stopAnimation(a); }
@@ -1172,7 +1172,8 @@ final class CabinetScreen {
         });
         r.addView(s,new LinearLayout.LayoutParams(stack?-1:0,a.dp(48),stack?0:1));
         parent.addView(r, a.lp());
-        String[] steps = {"Assembled", "Enclosure", "Connectors", "Connector block", "Panels"};
+        String[] steps = shell ? new String[]{"Assembled", "Separate panels"}
+                : new String[]{"Assembled", "Enclosure", "Connectors", "Connector block", "Panels"};
         LinearLayout b = null;
         for (int i = 0; i < steps.length; i++) {
             int columns=stack?2:3;
@@ -1182,7 +1183,7 @@ final class CabinetScreen {
                 rp.topMargin=a.dp(i==0?0:8);
                 parent.addView(b,rp);
             }
-            float to = ExplodePlan.STEPS[i]; a.rowButton(b, steps[i], () -> animate(a, v, m, s, to), false);
+            float to = shell ? i : ExplodePlan.STEPS[i]; a.rowButton(b, steps[i], () -> animate(a, v, m, s, to), false);
         }
     }
 
@@ -1326,8 +1327,8 @@ final class CabinetScreen {
             if (candidatesOf(a,m,id).size()>1)
                 return "Possible locations for "+code+" · "+nodes.size()+". The instruments are not distinguishable by model. Check the symbol with the document.";
             String check=mappedWarning(a,m,id,false);
-            if (!check.isEmpty()) note="Place "+code+" › requires a verification ›. "+check;
-            else if (note.isEmpty() && !mappedWarning(a,m,id,true).isEmpty()) note="Implementation "+code+" requires document verification.";
+            if (!check.isEmpty()) note="Verify the location of "+code+". "+check;
+            else if (note.isEmpty() && !mappedWarning(a,m,id,true).isEmpty()) note="Check the variant of "+code+" against the approved drawing.";
         }
         return note;
     }
@@ -1353,7 +1354,12 @@ final class CabinetScreen {
         }
         String warning=locationWarning(a,m,code,nodes);
         if (!warning.isEmpty()) a.content.addView(a.text(warning,15,WARN,true));
-        else if (nodes.isEmpty()) a.label(a.content,code+" the cabinet model is not yet compared, showing the entire cabinet.");
+        else if (nodes.isEmpty()) {
+            boolean enclosureOnly = ExplodePlan.flatShell(m);
+            a.label(a.content, enclosureOnly
+                    ? "Enclosure only. See Connections for the contacts on " + code + "."
+                    : code + " is not mapped in this model. Showing the full cabinet.");
+        }
         else {
             String scope=a.view3d.cardManual ?
                     (a.view3d.alone?"SECTION OF THE PART":"View modified manually") :
@@ -1382,8 +1388,8 @@ final class CabinetScreen {
             if (!a.view3d.selected.isEmpty()) select(a,v,m,info);
         }
         LinearLayout r=new ActionRow(a);
-        if (!nodes.isEmpty()) a.rowButton(r,a.view3d.cardManual?"Return to Position":
-                a.view3d.cardWhole?(unit?"Subassembly only":row==null?"Only neighbours":"Only the break-in panel"):"The entire cabinet",()->{
+        if (!nodes.isEmpty()) a.rowButton(r,a.view3d.cardManual?"Reset view":
+                a.view3d.cardWhole?(unit?"Subassembly only":row==null?"Nearby parts":"Connector panel only"):"The entire cabinet",()->{
             a.view3d.cardWhole=!a.view3d.cardManual && !a.view3d.cardWhole;
             a.view3d.cardManual=false;
             a.view3d.cardHidden=null;
@@ -1427,17 +1433,17 @@ final class CabinetScreen {
 
     /**
      * The «3D» tab of every object card: the object in the cabinet model; a connector can also switch to its detailed
-     * model (contacts, label), which comes from the vendor STEP of that connector.
+     * model if the user has supplied one in a compatible offline package.
      */
     static void objectTab(MainActivity a, String code, List<android.content.ContentValues> parts, List<android.content.ContentValues> wires, Map<Long, Integer> att) {
         // «Весь шкаф» / «Разъём подробно» belong to the card where they were chosen, not to the next object
         if (!a.view3d.card || !code.equals(a.view3d.cardFor)) { a.view3d.cardFor = code; a.view3d.cardDetail = false; startObject(a); }
-        if (UdxScreen.has(code)) {
-            a.content.addView(a.chips(new String[][]{{"place", "In the cabinet."}, {"detail", "We're going to go through it."}}, a.view3d.cardDetail ? "detail" : "place",
+        if (UdxScreen.has(code) && UdxModelRepository.manifest(a, code) != null) {
+            a.content.addView(a.chips(new String[][]{{"place", "In cabinet"}, {"detail", "Connector details"}}, a.view3d.cardDetail ? "detail" : "place",
                     k -> { a.view3d.cardDetail = "detail".equals(k); a.render(); }));
             a.space(a.content, 6);
             if (a.view3d.cardDetail) { UdxScreen.render(a, code, parts, wires, att); return; }
-        }
+        } else a.view3d.cardDetail = false;
         renderInCard(a, code);
     }
 
@@ -1467,7 +1473,7 @@ final class CabinetScreen {
 
     private static UdxModelViewer viewer(MainActivity a, CabinetSceneManifest m, LinearLayout box) {
         String why;
-        if (!CabinetAssets.supports3d(a) || !UdxModelViewer.available()) why = "3D not supported on this device. The remaining sections are functioning as before.";
+        if (!CabinetAssets.supports3d(a) || !UdxModelViewer.available()) why = "3D is unavailable on this device. The 2D layout and wiring table still work.";
         else try {
             String key=viewKey(a,m);
             if (a.model3d==null || !CODE.equals(a.model3dCode) || !key.equals(a.shownCabinet)) {
@@ -1495,7 +1501,7 @@ final class CabinetScreen {
             a.model3dShown = true;
             return v;
         } catch (UdxModelRepository.Missing e) { why = e.getMessage(); }
-        catch (Throwable e) { UdxScreen.release(a); why = "The other sections are still functioning as before."; }
+        catch (Throwable e) { UdxScreen.release(a); why = "Unable to display the 3D model. The 2D layout and wiring table still work."; }
         box.setBackgroundColor(CARD);
         box.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(16));
         box.addView(a.text(why, 15, INK, false));
@@ -1512,7 +1518,7 @@ final class CabinetScreen {
     /** Going from the full-screen model to a card: the card is a normal page with system bars, Back returns to the model page. */
     private static void leaveFull(MainActivity a) { if (a.view3d.full) { a.view3d.fullFromCard=a.view3d.full=false; systemBars(a, true); } }
 
-    private static void openObject(MainActivity a, String code, String section) {
+    static void openObject(MainActivity a, String code, String section) {
         leaveFull(a);
         a.remember();
         long id = a.db.findNode(a.cabinet, code);
