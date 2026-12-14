@@ -7,17 +7,15 @@
 
 [Download the Android APK](https://github.com/kuznecovjr001-art/wiring-workbench/releases/latest) · [Try the wiring-only browser demo](#browser-demo) · [Read the data format guide](docs/FILE_FORMATS.md)
 
-![Training Control Cabinet in the Electromontazh 3D viewer, with assembly and wiring navigation](docs/screenshots/cabinet-3d.png)
-
 ## Get started
 
 1. Install the APK on an Android 8.0 or newer device or emulator.
 2. Open **New cabinet**, choose **Training Control Cabinet** and **Training revision**, and enter a cabinet name and serial number.
 3. Open **Wiring**, select **UD.X071**, and find contact **a1**. Its conductor **W109** links to terminal **X1:2**.
-4. Open **3D model**, tap a device to identify it, and switch to the **2D layout** to find it by zone.
+4. Open **3D model** to inspect the empty cabinet enclosure. Use the **2D layout** to find training devices by zone.
 5. Use **Labeling** to prepare a marker job, or return to the dashboard to review **Cabinet acceptance**.
 
-The bundled cabinet, wiring, route and models are fictional training material. The app keeps cabinet data on the device. Enable **Engineering mode** in **Menu → Application settings** for data import, verification, revision updates, backups and exports.
+The bundled cabinet enclosure, wiring and route are fictional training material. The app keeps cabinet data on the device. Enable **Engineering mode** in **Menu → Application settings** for data import, verification, revision updates, backups and exports.
 
 ## Workspace
 

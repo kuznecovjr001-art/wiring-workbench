@@ -93,7 +93,9 @@ public class TrainingCabinetTest {
         CabinetSceneManifest scene = CabinetModelRepository.scene(activity);
         var model = CabinetModelRepository.glb(activity, scene);
         assertEquals((byte) 'g', model.get(0));
-        assertTrue(scene.nodes.values().stream().anyMatch(node -> "UD.X071".equals(node.designation)));
+        assertEquals(5, scene.nodes.size());
+        assertTrue(scene.nodes.values().stream().allMatch(node -> "STRUCTURE".equals(node.group) && node.designation.isEmpty()));
+        assertTrue(Equipment.build(activity.db, cabinet).zoneOf.containsKey("UD.X071"));
         assertNotNull(TypeModel.of(activity.db, cabinet).stepPlaces().get("UD.X071"));
         UdxModelManifest connector = UdxModelRepository.manifest(activity, "UD.X071");
         assertNotNull(connector);

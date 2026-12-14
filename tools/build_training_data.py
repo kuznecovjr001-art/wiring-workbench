@@ -147,50 +147,16 @@ def cabinet_model():
         ("Right side", (.275, .37, -.016), (.023, .70, .22), "steel"),
         ("Top cap", (0, .721, -.014), (.57, .025, .25), "steel"),
         ("Base", (0, .019, -.014), (.57, .028, .25), "steel"),
-        ("Open door", (.519, .37, .165), (.47, .664, .019), "steel"),
-        ("Door return flange", (.754, .37, .143), (.016, .664, .037), "light"),
-        ("Door nameplate", (.52, .634, .18), (.205, .031, .005), "black"),
-        ("Door handle", (.707, .362, .197), (.022, .103, .024), "black"),
-        ("Door window", (.528, .365, .179), (.251, .179, .006), "duct"),
-        ("Door window insert", (.528, .365, .184), (.217, .145, .005), "blue"),
     ]:
         m.shape(name, "STRUCTURE", center, size, material)
-    m.shape("Mounting plate", "PANEL", (0, .374, -.089), (.485, .624, .015), "light")
-    for x in (-.234, .234):
-        for y in (.08, .67):
-            m.shape("Panel fixing", "PANEL", (x, y, -.075), (.013, .013, .011), "zinc", mesh="cylinder")
-    for y in (.544, .316):
-        m.shape("DIN rail", "PANEL", (0, y, -.063), (.448, .028, .015), "zinc")
-    for y in (.438, .192):
-        origin = m.shape("Slotted wiring duct", "HARNESS", (0, y, -.042), (.446, .038, .042), "duct")
-        for i in range(30):
-            m.shape("Duct slot", "HARNESS", (-.212 + .0146 * i, y, -.019), (.004, .028, .004), "black", target=origin)
-    for code, zone, name, _, x, y, w, h in DEVICES:
-        group = {"panel": "PANEL", "door": "DOOR", "roof": "UDX_TOP"}[zone]
-        z = {"panel": -.009, "door": .193, "roof": .005}[zone]
-        color = {"Q1": "white", "PS1": "blue", "K1": "duct", "F1": "white", "PE1": "green",
-                 "X1": "zinc", "S1": "teal", "S2": "red", "H1": "amber"}.get(code, "black")
-        body = m.shape(f"{code} | {name}", group, (x, y, z), (w, h, .065 if zone == "panel" else .042),
-                       color, mesh="cylinder" if zone == "door" else "box", designator=code)
-        if zone == "panel":
-            m.shape("Faceplate", group, (x, y + .003, z + .035), (w * .79, h * .53, .007),
-                    "teal" if code == "PS1" else "black", target=body)
-            for stripe in range(5 if code == "X1" else 3):
-                px = x + w * (stripe - (2 if code == "X1" else 1)) / (6 if code == "X1" else 4)
-                for side in (-1, 1):
-                    m.shape("Terminal", group, (px, y + side * h * .35, z + .036),
-                            (.008, .008, .008), "copper", mesh="cylinder", target=body)
-        if zone == "door":
-            m.shape("Button bezel", group, (x, y, z - .008), (w * 1.24, h * 1.24, .012),
-                    "black", mesh="cylinder", target=body)
     g = m.glb()
     scene = json_bytes({"schema": f"{TYPE}-cabinet-scene-v1", "glb": "cabinet.glb", "glbBytes": len(g),
                         "glbSha256": digest(g), "units": "m", "upAxis": "+Y", "frontAxis": "+Z",
                         "originOffsetMm": [0, 0, 0],
-                        "groups": [{"id": key, "label": title, "defaultVisible": True} for key, title in GROUPS],
+                        "groups": [{"id": "STRUCTURE", "label": "Enclosure", "defaultVisible": True}],
                         "nodes": m.labels})
     files = {"cabinet.glb": g, "cabinet.scene.json": scene}
-    index = {"schema": f"{TYPE}-cabinet-3d-package-v1", "cabinetType": TYPE, "version": "training-1",
+    index = {"schema": f"{TYPE}-cabinet-3d-package-v1", "cabinetType": TYPE, "version": "training-frame-1",
              "status": "TEST_PREVIEW", "applies_to": {"type_code": TYPE, "variant_code": ""},
              "builder": {"script": TOOL}, "files": manifest_entries(files)}
     return {**files, "cabinet3d.json": json_bytes(index)}, json_bytes(index)
@@ -296,7 +262,8 @@ def type_package(cabinet_files):
                       "groups": [{"group": key, "label": title, "order": n}
                                  for n, (key, title) in enumerate(GROUPS)],
                       "stages": [{"group": group, "stage": stage} for stage, group in [(1, "PANEL"), (2, "DOOR"), (3, "UDX_TOP")]]},
-             "zones": [{"key": key, "title": title} for key, title in ZONES.items()],
+             "zones": [{"key": key, "title": title} for key, title in ZONES.items()]
+                      + [{"key": "inside", "title": "Other points"}, {"key": "ground", "title": "Grounding"}],
              "assembly_zones": {title: key for key, title in ZONES.items()},
              "panels": [{"key": key, "title": title, "hint": "Training layout",
                          "mm": [x, 0, width, height]} for (key, title), (x, width, height)
