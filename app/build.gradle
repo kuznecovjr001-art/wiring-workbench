@@ -26,7 +26,11 @@ android {
     testOptions.unitTests {
         includeAndroidResources = true
         all {
-            systemProperty 'user.home', layout.buildDirectory.dir('test-home').get().asFile.absolutePath
+            def testHome = layout.buildDirectory.dir('test-home').get().asFile
+            systemProperty 'user.home', testHome.absolutePath
+            doFirst {
+                java.nio.file.Files.createDirectories(testHome.toPath())
+            }
             if (System.getenv('WIRING_TEST_TMP')) {
                 systemProperty 'java.io.tmpdir', System.getenv('WIRING_TEST_TMP')
             }
