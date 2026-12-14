@@ -1,0 +1,26 @@
+name: Bug report
+description: Help reproduce a problem in Wiring Workbench
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Use the fictional example when possible and share only files you are authorised to disclose.
+  - type: input
+    id: version
+    attributes:
+      label: App version and Android version or browser
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Explain what you did using a short example.
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Expected and observed results
+    validations:
+      required: true

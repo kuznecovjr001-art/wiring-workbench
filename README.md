@@ -1,10 +1,14 @@
 # Wiring Workbench
 
+[![Build and tests](https://github.com/kuznecovjr001-art/wiring-workbench/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/kuznecovjr001-art/wiring-workbench/actions/workflows/android.yml)
+
 Wiring Workbench is an offline Android app for wiring and labeling control panels, cabinets, and harnesses. It turns a connection table into work that can be checked at each wire end, backed up between shifts, and exported as a label job.
 
-## Try it
+## Try the preview
 
-1. Build and install the debug APK on Android 8.0 or later.
+Get the [Android APK or standalone browser demo](https://github.com/kuznecovjr001-art/wiring-workbench/releases/tag/v0.1.0).
+
+1. Install the debug APK on Android 8.0 or later.
 2. Open **Menu → Connection tables → Open a sample panel**. Choose **Pump panel, revision A**.
 3. Search for `J1` or `W-101`. Mark the two ends independently, then add a measured length or a note.
 4. Use **New panel from this table** to start a fresh copy. The first panel keeps its own records.
