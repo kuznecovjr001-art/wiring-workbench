@@ -1,0 +1,25 @@
+{
+  "schema": "TRAIN-D1-cabinet-3d-package-v1",
+  "cabinetType": "TRAIN-D1",
+  "version": "training-1",
+  "status": "TEST_PREVIEW",
+  "applies_to": {
+    "type_code": "TRAIN-D1",
+    "variant_code": ""
+  },
+  "builder": {
+    "script": "tools/build_training_data.py"
+  },
+  "files": [
+    {
+      "name": "cabinet.glb",
+      "bytes": 25992,
+      "sha256": "37046c44d4e8d78775b567881bf3bd08169361ceca8695342bd209864ee62e19"
+    },
+    {
+      "name": "cabinet.scene.json",
+      "bytes": 45443,
+      "sha256": "b3fb40807fcd8593e0083875bb5d7900d23dc74374f4f2555025161b110391cf"
+    }
+  ]
+}

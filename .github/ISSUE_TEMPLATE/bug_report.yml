@@ -1,5 +1,5 @@
 name: Bug report
-description: Help reproduce a problem in Wiring Workbench
+description: Help reproduce a problem in Electromontazh
 labels: [bug]
 body:
   - type: markdown

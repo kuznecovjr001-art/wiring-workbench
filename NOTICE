@@ -1,6 +1,5 @@
-Wiring Workbench
+Electromontazh
 Copyright 2026 Ilya Mikhailovich Pakhmutov
 
-IBM Plex fonts are distributed under the SIL Open Font License 1.1.
 The Gradle Wrapper and launcher scripts are distributed under Apache License 2.0.
-Runtime dependency notices are provided in app/src/main/assets/notices/.
+Bundled font, icon and dependency notices are listed in app/src/main/assets/licenses/THIRD_PARTY.txt.

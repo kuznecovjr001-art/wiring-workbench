@@ -1,0 +1,84 @@
+{
+  "schema": "TRAIN-D1-udx-model-manifest-v1",
+  "connector": "UD.X071",
+  "glb": "UD.X071.glb",
+  "glbSha256": "f0b353bf3bc7eab31e737b9d47414bbcc7ef53838bc8012a4e0ab46306f6c458",
+  "glbBytes": 12380,
+  "completeness": "exact",
+  "layoutStatus": "synthetic",
+  "evidence": "Fictional training equipment. Use the data to explore the app.",
+  "housing": "Training connector shell",
+  "summary": "Four signal contacts, a1 through d1.",
+  "contactAxis": "+Z",
+  "components": [
+    {
+      "pos": "1",
+      "bomCode": "TR-X071-H",
+      "designation": "TR-X071-H",
+      "unit": "pcs",
+      "geometryStatus": "exact",
+      "quantity": 1,
+      "sceneNodes": 1
+    },
+    {
+      "pos": "2",
+      "bomCode": "TR-X071-I",
+      "designation": "TR-X071-I",
+      "unit": "pcs",
+      "geometryStatus": "exact",
+      "quantity": 1,
+      "sceneNodes": 1
+    },
+    {
+      "pos": "3",
+      "bomCode": "TR-X071-P",
+      "designation": "TR-X071-P",
+      "unit": "pcs",
+      "geometryStatus": "exact",
+      "quantity": 4,
+      "sceneNodes": 4
+    }
+  ],
+  "nodes": [
+    {
+      "node": "N001",
+      "pos": "1",
+      "group": "housing"
+    },
+    {
+      "node": "N002",
+      "pos": "2",
+      "group": "inserts",
+      "slot": "abcd",
+      "placement": "slot_from_pin_letters"
+    },
+    {
+      "node": "N003",
+      "pos": "3",
+      "group": "contacts",
+      "slot": "a",
+      "placement": "slot_from_pin_letters"
+    },
+    {
+      "node": "N004",
+      "pos": "3",
+      "group": "contacts",
+      "slot": "b",
+      "placement": "slot_from_pin_letters"
+    },
+    {
+      "node": "N005",
+      "pos": "3",
+      "group": "contacts",
+      "slot": "c",
+      "placement": "slot_from_pin_letters"
+    },
+    {
+      "node": "N006",
+      "pos": "3",
+      "group": "contacts",
+      "slot": "d",
+      "placement": "slot_from_pin_letters"
+    }
+  ]
+}

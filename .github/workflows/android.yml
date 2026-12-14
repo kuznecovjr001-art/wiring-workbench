@@ -38,5 +38,6 @@ jobs:
           node-version: '22'
       - name: Test and build the portable HTML
         run: |
+          python3 tools/build_training_data.py --check
           node --test web/workbench-model.test.cjs
           python3 tools/build_portable.py --output build/wiring-workbench.html

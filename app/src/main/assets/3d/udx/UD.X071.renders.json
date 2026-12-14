@@ -1,0 +1,19 @@
+{
+  "connector": "UD.X071",
+  "glbSha256": "f0b353bf3bc7eab31e737b9d47414bbcc7ef53838bc8012a4e0ab46306f6c458",
+  "renderer": "Blender 5.2.3 LTS",
+  "views": {
+    "front": {
+      "file": "UD.X071_print_front.jpg",
+      "width": 900,
+      "height": 900,
+      "sha256": "90a59f36096afd8716b3c25d474efb524eead8e9b37c010a4daf00c2e7c7100c"
+    },
+    "iso": {
+      "file": "UD.X071_print_iso.jpg",
+      "width": 900,
+      "height": 900,
+      "sha256": "39861368c472a3acb1e7551ad903a41fdd74497338a0564c6241a2ebe2861be4"
+    }
+  }
+}

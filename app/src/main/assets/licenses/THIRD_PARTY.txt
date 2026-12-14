@@ -1,0 +1,9 @@
+Font and icon attribution
+
+IBM Plex © IBM Corp. · SIL Open Font License 1.1 (IBM-Plex-OFL.txt).
+Tabler Icons © Paweł Kuna and contributors · MIT License (Tabler-Icons-MIT.txt).
+OSIFont © Zefram Cochrane · LGPL-3.0 with the font embedding exception (OSIFont.txt).
+Filament and gltfio · The Filament Authors · Apache License 2.0.
+Lottie for Android · Airbnb, Inc. and contributors · Apache License 2.0.
+AndroidX · The Android Open Source Project · Apache License 2.0.
+ZXing Core · ZXing authors and contributors · Apache License 2.0.

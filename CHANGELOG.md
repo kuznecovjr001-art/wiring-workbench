@@ -1,8 +1,11 @@
-# Changelog
+# Release notes
+
+## 0.10.11-oss.1
+
+Electromontazh's full Android workspace is available in English. It includes the owner edition's cabinet dashboard, stage-based assembly, contact tracing, wire-by-wire work, digital twin, labels, equipment passport, field verification, acceptance, and backup and restore.
+
+Try the included Training Control Cabinet to explore the workflow. The app bundles the type, wiring, layout and original cabinet and connector models. This release has a separate Android app ID, `org.wiringworkbench.electromontazh`.
 
 ## 0.1.0
 
-- English Android app and portable browser version, with a fictional pump-panel example.
-- Connection-table import, independent end marks, per-panel notes and measurements, and revision-scoped work copies.
-- Wire-end selection, manual labels, editable previews, queue checks, CSV export, and the ProMark T-1000 USB workflow.
-- Host-side Android tests and browser model tests, including malformed imports, stale writes, and output status.
+First Wiring Workbench preview with wiring, marking and the portable browser demo.
